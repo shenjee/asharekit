@@ -41,7 +41,7 @@ asharekit/
 3. 把这些目录**一起**放入所使用 Agent 的 skill 目录。各 Agent 的 skill 目录位置请参考其官方文档。
 4. 重启或刷新 Agent 加载新 skill。
 
-当前套件版本为 **0.6.0**（正式版）。0.5.0 及以前是单 skill 发布；自 0.6.0 起整包发布。变更记录见 [CHANGELOG.md](CHANGELOG.md)。`daily-market-review` 的云端配置与初始化见 [skills/daily-market-review/README.md](skills/daily-market-review/README.md)；`streak-picker` 无需配置。
+当前套件版本见根目录 [`VERSION`](VERSION)。0.5.0 及以前是单 skill 发布；自 0.6.0 起整包发布。变更记录见 [CHANGELOG.md](CHANGELOG.md)。`daily-market-review` 的云端配置与初始化见 [skills/daily-market-review/README.md](skills/daily-market-review/README.md)；`streak-picker` 无需配置。
 
 ## 两个 skill 怎么配合
 

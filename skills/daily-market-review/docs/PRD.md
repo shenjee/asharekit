@@ -3,7 +3,7 @@
 - 文档类型：产品需求
 - Skill 名称：`daily-market-review`
 - 所属项目：asharekit
-- 当前套件版本：0.6.0（asharekit；本 skill 无独立版本号）
+- 当前套件版本：见仓库根目录 `VERSION`（asharekit；本 skill 无独立版本号）
 
 ## 1. 文档目的与产品定义
 
