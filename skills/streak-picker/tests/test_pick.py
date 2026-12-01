@@ -289,6 +289,52 @@ class TieBreakTest(unittest.TestCase):
         counts = {item["theme"]: item["limit_up_count"] for item in result["strong_sectors"]}
         self.assertEqual(counts, {"机器人": 2, "算力": 1})
 
+    def test_shared_attribute_labels_take_one_strong_sector(self) -> None:
+        result = pick(
+            _data(
+                [
+                    _stock(code="600001", name="甲", sectors=["网络游戏", "手机游戏"]),
+                    _stock(code="600002", name="乙", sectors=["手机游戏", "网络游戏"]),
+                    _stock(code="600003", name="丙", sectors=["乙组"]),
+                    _stock(code="600004", name="丁", sectors=["乙组"]),
+                    _stock(code="600005", name="戊", sectors=["丙组"]),
+                ]
+            )
+        )
+        self.assertEqual(
+            [item["theme"] for item in result["strong_sectors"]],
+            ["乙组", "手机游戏、网络游戏", "丙组"],
+        )
+        self.assertEqual(result["strong_sectors"][1]["limit_up_count"], 2)
+        codes = {item["code"] for item in result["row1"] + result["row2"]}
+        self.assertIn("600001", codes)
+        self.assertIn("600005", codes)
+
+    def test_solo_stock_keeps_each_label_as_its_own_sector(self) -> None:
+        result = pick(_data([_stock(code="600001", sectors=["碳中和", "净水概念"])]))
+        self.assertEqual(
+            [item["theme"] for item in result["strong_sectors"]],
+            ["净水概念", "碳中和"],
+        )
+        self.assertTrue(all(item["limit_up_count"] == 1 for item in result["strong_sectors"]))
+
+    def test_tied_groups_stay_separate_when_membership_differs(self) -> None:
+        result = pick(
+            _data(
+                [
+                    _stock(code="600001", sectors=["AI应用", "芯片概念"]),
+                    _stock(code="600002", sectors=["AI应用"]),
+                    _stock(code="600003", sectors=["AI应用"]),
+                    _stock(code="600004", sectors=["AI应用"]),
+                    _stock(market="sz", code="000001", sectors=["芯片概念"]),
+                    _stock(market="sz", code="000002", sectors=["芯片概念"]),
+                    _stock(market="sz", code="000003", sectors=["芯片概念"]),
+                ]
+            )
+        )
+        counts = {item["theme"]: item["limit_up_count"] for item in result["strong_sectors"]}
+        self.assertEqual(counts, {"AI应用": 4, "芯片概念": 4})
+
     def test_sector_seal_sum_uses_present_values_only(self) -> None:
         result = pick(
             _data(

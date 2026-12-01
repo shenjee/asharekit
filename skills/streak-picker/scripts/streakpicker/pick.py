@@ -69,9 +69,12 @@ def pick(data: dict[str, Any]) -> dict[str, Any]:
         return _empty(STATUS_NO_CLOSED_LIMIT_UP, MESSAGE_NO_CLOSED_LIMIT_UP)
     _assign_ranks(stocks)
 
-    strong = _strong_sectors(stocks)
+    groups, themes_by_identity = _sector_groups(stocks)
+    strong = _strong_sectors(groups)
     strong_themes = {item["theme"] for item in strong}
-    row_stocks = [item for item in stocks if _in_strong_sectors(item, strong_themes)]
+    row_stocks = [
+        item for item in stocks if _in_strong_sectors(item, strong_themes, themes_by_identity)
+    ]
     eligible, unclassified_all = _split_rows(row_stocks)
     row1_stocks, row2_stocks = _fill_rows(eligible, _named_leader_ids(stocks, strong))
     status = STATUS_OK
@@ -230,15 +233,56 @@ def _text_or_none(value: Any, label: str) -> str | None:
     return value
 
 
-def _strong_sectors(stocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    grouped: dict[str, list[dict[str, Any]]] = {}
+def _sector_groups(
+    stocks: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[tuple[str, str], set[str]]]:
+    """按复盘写入的板块组归类，而不是把每个标签当成一个板块。
+
+    2 只及以上、成员相同的概念求交后，交集里的每个词都会写进这些股票的 `sectors`。
+    这些词是同一组的属性，成员集合相同就收成一个板块。只有 1 只时，每个概念各自成组，
+    不因为写在同一只股票上就合并。
+    """
+    members_by_label: dict[str, list[dict[str, Any]]] = {}
     for stock in stocks:
-        for sector in stock["sectors"]:
-            grouped.setdefault(sector, []).append(stock)
+        for label in stock["sectors"]:
+            members_by_label.setdefault(label, []).append(stock)
+
+    labels_by_members: dict[frozenset[tuple[str, str]], list[str]] = {}
+    solo: list[tuple[str, list[dict[str, Any]]]] = []
+    for label, members in members_by_label.items():
+        if len(members) == 1:
+            solo.append((label, members))
+            continue
+        key = frozenset(_identity(item) for item in members)
+        labels_by_members.setdefault(key, []).append(label)
+
+    groups: list[dict[str, Any]] = []
+    themes_by_identity: dict[tuple[str, str], set[str]] = {}
+    for labels in labels_by_members.values():
+        ordered = sorted(labels)
+        members = members_by_label[ordered[0]]
+        _add_sector_group(groups, themes_by_identity, "、".join(ordered), members)
+    for label, members in solo:
+        _add_sector_group(groups, themes_by_identity, label, members)
+    return groups, themes_by_identity
+
+
+def _add_sector_group(
+    groups: list[dict[str, Any]],
+    themes_by_identity: dict[tuple[str, str], set[str]],
+    theme: str,
+    members: list[dict[str, Any]],
+) -> None:
+    groups.append({"theme": theme, "stocks": members})
+    for stock in members:
+        themes_by_identity.setdefault(_identity(stock), set()).add(theme)
+
+
+def _strong_sectors(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ranked = sorted(
         (
-            {"theme": theme, "stocks": members, **_sector_stats(members)}
-            for theme, members in grouped.items()
+            {"theme": group["theme"], "stocks": group["stocks"], **_sector_stats(group["stocks"])}
+            for group in groups
         ),
         key=lambda item: (
             -item["limit_up_count"],
@@ -455,9 +499,13 @@ def _intraday_row(theme: str, stocks: list[dict[str, Any]]) -> dict[str, Any]:
     )
 
 
-def _in_strong_sectors(stock: dict[str, Any], themes: set[str]) -> bool:
-    """板块原文与当日强势板块有交集才进入两排。空板块没有交集。"""
-    return any(sector in themes for sector in stock["sectors"])
+def _in_strong_sectors(
+    stock: dict[str, Any],
+    themes: set[str],
+    themes_by_identity: dict[tuple[str, str], set[str]],
+) -> bool:
+    """股票所属板块组与当日强势板块有交集才进入两排。空板块没有交集。"""
+    return bool(themes_by_identity.get(_identity(stock), set()) & themes)
 
 
 def _split_rows(
