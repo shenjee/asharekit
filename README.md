@@ -6,7 +6,7 @@ A 股市场 skill 套件。当前包含两个互相配合的 skill：一个记�
 
 ## 套件约定
 
-- **整包发布，整包安装。** 发布单位是套件，版本包 `asharekit-vX.Y.Z.zip` 里包含全部 skill。套件一个版本号；各 skill 文档里的版本号是该 skill 的口径记录，不对应独立发布包。
+- **整包发布，整包安装。** 发布单位是套件，版本包 `asharekit-vX.Y.Z.zip` 里包含全部 skill。只公布套件一个版本号（见根目录 `VERSION` 与 [CHANGELOG.md](CHANGELOG.md)）。skill 没有独立版本号；任一 skill 出现破坏性变更，只抬升套件 semver。
 - **同一个安装目录。** 套件里的 skill 目录一起放进 Agent 的 skill 目录，互为同级。sibling 关系由安装方式保证，是 skill 之间互相找到对方的唯一依据，不需要查找列表或环境变量。各 Agent 的 skill 目录位置参考其官方文档。
 - 源码仓库的 `skills/` 不是安装位置。
 
@@ -14,6 +14,8 @@ A 股市场 skill 套件。当前包含两个互相配合的 skill：一个记�
 
 ```text
 asharekit/
+├── VERSION
+├── CHANGELOG.md
 ├── README.md
 ├── LICENSE
 ├── .github/workflows/tests.yml
@@ -39,7 +41,7 @@ asharekit/
 3. 把这些目录**一起**放入所使用 Agent 的 skill 目录。各 Agent 的 skill 目录位置请参考其官方文档。
 4. 重启或刷新 Agent 加载新 skill。
 
-套件版本接续 daily-market-review 的发布线：0.5.0 及以前是单 skill 发布，下一个套件版本为 0.6.0。`daily-market-review` 的云端配置与初始化见 [skills/daily-market-review/README.md](skills/daily-market-review/README.md)；`streak-picker` 无需配置。
+当前套件版本见根目录 [`VERSION`](VERSION)。0.5.0 及以前是单 skill 发布；自 0.6.0 起整包发布。变更记录见 [CHANGELOG.md](CHANGELOG.md)。`daily-market-review` 的云端配置与初始化见 [skills/daily-market-review/README.md](skills/daily-market-review/README.md)；`streak-picker` 无需配置。
 
 ## 两个 skill 怎么配合
 

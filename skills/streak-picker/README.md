@@ -1,6 +1,6 @@
 # 连板选股
 
-当前版本：**0.4.5**（本 skill 的口径版本；发布与安装以 asharekit 套件版本为准）。从 `daily-market-review` 已保存的连板里筛选、排序，并给出候选和命中依据。
+随 asharekit 套件版本发布与安装（以 Release 的 `asharekit-vX.Y.Z.zip` 为准；本 skill 无独立版本号）。从 `daily-market-review` 已保存的连板里筛选、排序，并给出候选和命中依据。
 
 ## 本版会做什么
 
