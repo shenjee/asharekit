@@ -58,11 +58,15 @@ python3 -m unittest discover -s skills/streak-picker/tests -p 'test_*.py'
 
 GitHub Actions（仓库根目录 `.github/workflows/tests.yml`）按同样顺序跑这两条命令。复盘测试用到的隔离 PostgreSQL 由流水线自建，用 trust 本机连接，不读取 Secret、数据库密码或 `~/.marketreview`。
 
+## 版本约定
+
+只公布 asharekit 套件版本。根目录 `VERSION` 是单一真源，与 tag / `asharekit-vX.Y.Z.zip` 对齐；变更记在根 `CHANGELOG.md`。各 skill 无独立版本号，也不再追加各自的 `CHANGELOG.md`（已冻结为历史档案）。任一 skill 出现破坏性变更，只抬升套件 semver。
+
 ## 发布包内容
 
-asharekit 整包发布。发布单位是套件，最终用户版本包命名为 `asharekit-vX.Y.Z.zip`，解压后得到并排的 skill 目录，一起放入 Agent 的 skill 目录。套件一个版本号；各 skill 文档里的版本号（如 daily-market-review 0.5.0）是该 skill 的口径记录，不对应独立发布包。
+asharekit 整包发布。发布单位是套件，最终用户版本包命名为 `asharekit-vX.Y.Z.zip`，解压后得到并排的 skill 目录，一起放入 Agent 的 skill 目录。
 
-`daily-market-review/` 应只包含运行所需内容（口径版本 0.5.0）：
+`daily-market-review/` 应只包含运行所需内容：
 
 ```text
 daily-market-review/
@@ -101,9 +105,10 @@ streak-picker/
 
 正式发布前：
 
-1. 运行两个 skill 的全部单元测试。
-2. 确认或更新 `assets/trading_calendar.json` 的覆盖范围。
-3. 确认运行时说明文件不含开发文档目录字面量（由 `tests/test_runtime_docs.py` 覆盖；也可手动扫描 `SKILL.md`、`README.md` 和 `references/`）。
-4. 按上述目录结构生成 `asharekit-vX.Y.Z.zip`，含全部 skill 目录。
-5. 创建 GitHub Release，上传套件版本包（不要依赖 GitHub 自动生成的 Source code 压缩包）。
-6. 用解压后的 ZIP 独立安装测试一次，确认各 skill 不依赖仓库中的额外文件（如 `tests/`）；确认 `daily-market-review/scripts/pg_backup.py` 在默认路径下能读到包内 `contracts/` 与 `sql/migrations/`（可用 `--help` / 合同文件存在性检查，不必连真实云端）；确认 `streak-picker` 能通过同级目录调用 `../daily-market-review/scripts/cli.py`。v0.3.4 发布包没有云端运行文件，不能当作当前交付包。验收不要求逐台交安装清单。
+1. 确认根目录 `VERSION` 与根 `CHANGELOG.md` 已更新，且与拟发布的 tag / zip 名一致。
+2. 运行两个 skill 的全部单元测试。
+3. 确认或更新 `assets/trading_calendar.json` 的覆盖范围。
+4. 确认运行时说明文件不含开发文档目录字面量（由 `tests/test_runtime_docs.py` 覆盖；也可手动扫描 `SKILL.md`、`README.md` 和 `references/`）。
+5. 按上述目录结构生成 `asharekit-vX.Y.Z.zip`，含全部 skill 目录。
+6. 创建 GitHub Release，上传套件版本包（不要依赖 GitHub 自动生成的 Source code 压缩包）。
+7. 用解压后的 ZIP 独立安装测试一次，确认各 skill 不依赖仓库中的额外文件（如 `tests/`）；确认 `daily-market-review/scripts/pg_backup.py` 在默认路径下能读到包内 `contracts/` 与 `sql/migrations/`（可用 `--help` / 合同文件存在性检查，不必连真实云端）；确认 `streak-picker` 能通过同级目录调用 `../daily-market-review/scripts/cli.py`。v0.3.4 发布包没有云端运行文件，不能当作当前交付包。验收不要求逐台交安装清单。

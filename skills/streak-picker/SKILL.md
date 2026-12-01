@@ -3,7 +3,6 @@ name: streak-picker
 description: "A股连板选股。用户要求从连板或每日梯队里筛选、排序、挑出候选、整理关注名单，或问强势板块、题材、总龙头、板块龙头、日内龙头、一排二排时使用。只读 daily-market-review 已保存的复盘结果。保存、补齐、修正或查看市场复盘时不使用本 skill。"
 metadata:
   author: stock-pilot
-  version: 0.4.5
   category: finance
   tags:
     - a-share
