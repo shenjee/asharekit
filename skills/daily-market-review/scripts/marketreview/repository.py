@@ -565,6 +565,7 @@ class MarketReviewRepository:
                     record.code,
                     record.direction,
                     extension,
+                    include_sectors=record.direction == "up" and record.closed_at_limit,
                     include_reasons=record.direction == "up",
                     now=now,
                 )
@@ -698,6 +699,9 @@ class MarketReviewRepository:
                 values,
             )
         if patch.has("sectors"):
+            self._require_closed_limit_up_for_sectors(
+                trade_date, patch.market, patch.code, patch.direction
+            )
             self._replace_string_list(
                 "daily_price_limit_event_sector",
                 trade_date,
@@ -827,6 +831,27 @@ class MarketReviewRepository:
         ).fetchall()
         return [row["value"] for row in rows]
 
+    def _require_closed_limit_up_for_sectors(
+        self,
+        trade_date: str,
+        market: str,
+        code: str,
+        direction: str,
+    ) -> None:
+        row = self._conn.execute(
+            """
+            SELECT direction, closed_at_limit FROM daily_price_limit_event
+            WHERE trade_date = ? AND market = ? AND code = ? AND direction = ?
+            """,
+            (trade_date, market, code, direction),
+        ).fetchone()
+        if row is None:
+            raise InvalidFieldValueError(f"父事件不存在：{market}.{code} {direction}")
+        if row["direction"] != "up" or not bool(row["closed_at_limit"]):
+            raise InvalidFieldValueError(
+                "sectors 只允许写入收盘涨停；炸板、跌停不写主题词"
+            )
+
     def _restore_event_extension(
         self,
         trade_date: str,
@@ -835,6 +860,7 @@ class MarketReviewRepository:
         direction: str,
         extension: tuple[PriceLimitEventDetailRecord, bool],
         *,
+        include_sectors: bool,
         include_reasons: bool,
         now: str,
     ) -> None:
@@ -873,14 +899,15 @@ class MarketReviewRepository:
                     now,
                 ),
             )
-        self._replace_string_list(
-            "daily_price_limit_event_sector",
-            trade_date,
-            market,
-            code,
-            direction,
-            record.sectors,
-        )
+        if include_sectors:
+            self._replace_string_list(
+                "daily_price_limit_event_sector",
+                trade_date,
+                market,
+                code,
+                direction,
+                record.sectors,
+            )
         if include_reasons:
             self._replace_string_list(
                 "daily_price_limit_event_reason",

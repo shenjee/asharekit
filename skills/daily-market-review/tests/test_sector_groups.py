@@ -1,4 +1,4 @@
-"""收盘涨停所属板块：按概念圈组、求交，再写回 sectors。"""
+"""同花顺板块字典只读圈组：按概念求交；结果不写事件 sectors。"""
 
 from __future__ import annotations
 

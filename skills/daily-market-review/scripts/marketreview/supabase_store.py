@@ -358,6 +358,22 @@ class SupabaseRepository:
             return
         patches = [_normalize_detail_patch(detail) for detail in details]
         _reject_duplicate_detail_identities(patches)
+        sector_patches = [patch for patch in patches if patch.has("sectors")]
+        if sector_patches:
+            parents = {
+                (event.market, event.code, event.direction): event
+                for event in self.get_price_limit_events(normalized_date)
+            }
+            for patch in sector_patches:
+                parent = parents.get((patch.market, patch.code, patch.direction))
+                if parent is None:
+                    raise InvalidFieldValueError(
+                        f"父事件不存在：{patch.market}.{patch.code} {patch.direction}"
+                    )
+                if parent.direction != "up" or not parent.closed_at_limit:
+                    raise InvalidFieldValueError(
+                        "sectors 只允许写入收盘涨停；炸板、跌停不写主题词"
+                    )
         self._write(
             "marketreview_save_event_details",
             {

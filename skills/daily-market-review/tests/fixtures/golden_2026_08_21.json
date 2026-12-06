@@ -87,8 +87,14 @@
       "market": "sh",
       "code": "600519",
       "direction": "up",
-      "sectors": ["白酒", "消费"],
-      "limit_up_reasons": ["业绩增长", "消费复苏"],
+      "sectors": [
+        "白酒",
+        "消费"
+      ],
+      "limit_up_reasons": [
+        "业绩增长",
+        "消费复苏"
+      ],
       "previous_turnover_amount": 8450000000,
       "auction_amount": 326000000,
       "previous_close": 1520.5,
@@ -102,7 +108,9 @@
       "market": "bj",
       "code": "830799",
       "direction": "up",
-      "sectors": ["软件"],
+      "sectors": [
+        "软件"
+      ],
       "previous_close": 10.0,
       "open_price": 13.0,
       "is_leader": false
@@ -111,7 +119,6 @@
       "market": "sz",
       "code": "300001",
       "direction": "up",
-      "sectors": ["科技"],
       "auction_amount": 1000000,
       "previous_turnover_amount": 0
     },
@@ -119,7 +126,6 @@
       "market": "sh",
       "code": "600002",
       "direction": "down",
-      "sectors": ["地产"],
       "note": "收盘跌停"
     }
   ]

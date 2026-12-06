@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import csv
+import json
 import unittest
 from pathlib import Path
 
+import _bootstrap  # noqa: F401
+
+from marketreview.stock_boards import load_stock_boards_version
+
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 BOARDS_PATH = SKILL_ROOT / "assets" / "stock_boards.csv"
+META_PATH = SKILL_ROOT / "assets" / "stock_boards.meta.json"
 HEADER = ["股票代码", "股票简称", "同花顺一级行业", "同花顺二级行业", "同花顺三级行业", "所属概念"]
 EXCHANGE_ORDER = {"SH": 0, "SZ": 1, "BJ": 2}
 JUHE_CODE = "605166.SH"
@@ -34,6 +40,22 @@ class TestStockBoards(unittest.TestCase):
         self.assertEqual(header, HEADER)
         self.assertEqual(len(self.rows), 5582)
         self.assertEqual(len(self.by_code), 5582)
+
+    def test_version_metadata_quad(self) -> None:
+        payload = json.loads(META_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(
+            set(payload),
+            {"分类体系", "体系版本", "版本号", "生效日期"},
+        )
+        self.assertEqual(payload["分类体系"], "同花顺")
+        self.assertIsNone(payload["体系版本"])
+        self.assertEqual(payload["版本号"], "1.0")
+        self.assertEqual(payload["生效日期"], "2026-11-16")
+        version = load_stock_boards_version()
+        self.assertEqual(version.taxonomy, "同花顺")
+        self.assertIsNone(version.taxonomy_version)
+        self.assertEqual(version.version, "1.0")
+        self.assertEqual(version.effective_date, "2026-11-16")
 
     def test_sorted_by_exchange_then_code(self) -> None:
         keys = []

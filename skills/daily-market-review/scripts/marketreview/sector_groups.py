@@ -1,7 +1,8 @@
-"""用静态板块字典计算当日收盘涨停的所属板块。
+"""同花顺板块字典的只读查询：按当日收盘涨停名单现算圈组。
 
-字典只提供存货。写入 `sectors` 的是当天这批收盘涨停的结论，不把个股概念原样抄进去。
-炸板和跌停不参与。东财行业标签不再写入 `sectors`。
+字典只提供行业/概念资格存货。查询结果**不**写入事件 `sectors`。
+事件上的 `sectors` 改记当日市场主叙事主题词，由 Agent 按 skill 流程写入。
+炸板和跌停不参与字典圈组查询。
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping, Protocol, Sequence
 
-from .stock_boards import StockBoard, load_stock_boards
+from .stock_boards import StockBoard, load_stock_boards, stock_board_version_as_dict
 
 BROAD_CONCEPTS = frozenset(
     {
@@ -30,10 +31,6 @@ _MARKET_SUFFIX = {"sh": "SH", "sz": "SZ", "bj": "BJ"}
 
 class _DayReader(Protocol):
     def read_day(self, trade_date: str, previous_trade_date: str | None) -> Any: ...
-
-
-class _DetailSaver(Protocol):
-    def save_price_limit_event_details(self, trade_date: str, details: list[dict[str, Any]]) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -88,7 +85,7 @@ def classify_limit_ups(
     stocks: Sequence[PoolStock],
     boards: Mapping[str, StockBoard],
 ) -> SectorClassification:
-    """只对传入的收盘涨停圈组。调用方负责排除炸板和跌停。"""
+    """只对传入的收盘涨停做字典圈组。调用方负责排除炸板和跌停。结果不落库。"""
     resolved: list[_Resolved] = []
     missing: list[PoolStock] = []
     ordered: list[PoolStock] = []
@@ -184,13 +181,11 @@ def classify_limit_ups(
     )
 
 
-def apply_saved_limit_up_sectors(
-    repo: _DayReader | _DetailSaver | Any,
+def query_saved_limit_up_board_groups(
+    repo: _DayReader | Any,
     trade_date: str,
-    *,
-    dry_run: bool = False,
 ) -> dict[str, Any]:
-    """读取当日已保存的收盘涨停，计算所属板块，非 dry-run 时写回 `sectors`。"""
+    """读取当日已保存的收盘涨停，按板块字典现算圈组；只返回结果，永不写库。"""
     day = repo.read_day(trade_date, None)
     pool = [
         PoolStock(event.market, event.code, event.name)
@@ -198,36 +193,23 @@ def apply_saved_limit_up_sectors(
         if event.direction == "up" and event.closed_at_limit
     ]
     result = classify_limit_ups(pool, load_stock_boards())
-    patches = [
-        {
-            "market": stock.market,
-            "code": stock.code,
-            "direction": "up",
-            "sectors": list(result.sectors_by_stock[(stock.market, stock.code)]),
-        }
-        for stock in sorted(pool, key=lambda item: (item.market, item.code))
-    ]
-    # 同一只收盘涨停只写一次。
-    deduped: list[dict[str, Any]] = []
-    seen: set[tuple[str, str]] = set()
-    for patch in patches:
-        key = (patch["market"], patch["code"])
-        if key in seen:
-            continue
-        seen.add(key)
-        deduped.append(patch)
-    written = bool(deduped) and not dry_run
-    if written:
-        repo.save_price_limit_event_details(trade_date, deduped)
-    return _report(trade_date, result, dry_run=dry_run, written=written)
+    return _report(trade_date, result)
+
+
+def apply_saved_limit_up_sectors(
+    repo: _DayReader | Any,
+    trade_date: str,
+    *,
+    dry_run: bool = True,
+) -> dict[str, Any]:
+    """兼容旧调用名：始终只查询、不写回事件 `sectors`。`dry_run` 被忽略。"""
+    del dry_run  # 保留参数签名，避免旧测试/调用方立刻炸掉；写库路径已拆除。
+    return query_saved_limit_up_board_groups(repo, trade_date)
 
 
 def _report(
     trade_date: str,
     result: SectorClassification,
-    *,
-    dry_run: bool,
-    written: bool,
 ) -> dict[str, Any]:
     names = {(stock.market, stock.code): stock.name for stock in result.stocks}
     assignments = []
@@ -238,17 +220,18 @@ def _report(
                 "market": market,
                 "code": code,
                 "name": names.get(key, ""),
-                "sectors": list(result.sectors_by_stock[key]),
+                "boards": list(result.sectors_by_stock[key]),
             }
         )
     return {
         "trade_date": trade_date,
-        "dry_run": dry_run,
-        "written": written,
+        "dry_run": True,
+        "written": False,
+        "dictionary_version": stock_board_version_as_dict(),
         "group_count": len(result.groups),
         "groups": [
             {
-                "sectors": list(group.sectors),
+                "boards": list(group.sectors),
                 "count": group.size,
                 "members": [
                     {"market": member.market, "code": member.code, "name": member.name}
