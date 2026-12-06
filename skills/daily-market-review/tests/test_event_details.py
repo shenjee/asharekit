@@ -420,7 +420,7 @@ class TestPriceLimitEventDetails(unittest.TestCase):
             0,
         )
 
-    def test_replace_direction_down_to_up_does_not_invent_reasons(self) -> None:
+    def test_replace_direction_down_to_up_does_not_carry_leftover_sectors(self) -> None:
         self._save_parent(direction="down", streak_height=0)
         self.repo.save_price_limit_event_details(
             "2026-08-21",
@@ -433,7 +433,7 @@ class TestPriceLimitEventDetails(unittest.TestCase):
                 }
             ],
         )
-        # 模拟历史跌停行上残留的 sectors（新口径禁止再写入）。
+        # 模拟历史跌停行上残留的 sectors（新口径禁止再写入，改判也不带走）。
         self.conn.execute(
             """
             INSERT INTO daily_price_limit_event_sector
@@ -450,9 +450,13 @@ class TestPriceLimitEventDetails(unittest.TestCase):
         )
         record = self._get_one()
         self.assertEqual(record.direction, "up")
-        self.assertEqual(record.sectors, ["地产"])
+        self.assertEqual(record.sectors, [])
         self.assertEqual(record.limit_up_reasons, [])
         self.assertEqual(record.note, "打开跌停后改判涨停")
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM daily_price_limit_event_sector").fetchone()[0],
+            0,
+        )
 
     def test_note_whitespace_normalizes_to_null(self) -> None:
         self._save_parent()

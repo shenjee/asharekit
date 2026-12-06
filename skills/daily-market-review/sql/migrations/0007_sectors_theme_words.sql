@@ -1,6 +1,6 @@
 -- #32：事件 sectors 改记当日市场主叙事主题词。
 -- 只允许写入收盘涨停；炸板、跌停不得新写。
--- replace_direction 仅当目标仍是收盘涨停时迁移 sectors。
+-- replace_direction 不迁移 sectors（跌停/炸板残留不是主题词；改判后按当日板块内容重写）。
 -- 同步路径仍可原样搬运历史行，不清空旧数据。
 
 CREATE OR REPLACE FUNCTION marketreview.apply_detail_patch(
@@ -159,7 +159,6 @@ DECLARE
   new_closed_at_limit integer;
   detail_row marketreview.daily_price_limit_event_detail%ROWTYPE;
   detail_exists boolean;
-  sectors text[];
   reasons text[];
   new_revision bigint;
 BEGIN
@@ -206,13 +205,6 @@ BEGIN
     AND detail_src.code = code
     AND detail_src.direction = old_direction;
   detail_exists := FOUND;
-  SELECT COALESCE(array_agg(sector_row.value ORDER BY sector_row.position), ARRAY[]::text[])
-  INTO sectors
-  FROM marketreview.daily_price_limit_event_sector AS sector_row
-  WHERE sector_row.trade_date = day
-    AND sector_row.market = market
-    AND sector_row.code = code
-    AND sector_row.direction = old_direction;
   SELECT COALESCE(array_agg(reason_row.value ORDER BY reason_row.position), ARRAY[]::text[])
   INTO reasons
   FROM marketreview.daily_price_limit_event_reason AS reason_row
@@ -251,11 +243,7 @@ BEGIN
       detail_row.is_leader, detail_row.note, batch, batch
     );
   END IF;
-  IF new_direction = 'up' AND new_closed_at_limit = 1 THEN
-    PERFORM marketreview.replace_text_list(
-      'daily_price_limit_event_sector', day, market, code, new_direction, sectors
-    );
-  END IF;
+  -- 故意不迁移 sectors：旧方向上的标签可能是历史残留，不是主题词。
   IF new_direction = 'up' THEN
     PERFORM marketreview.replace_text_list(
       'daily_price_limit_event_reason', day, market, code, new_direction, reasons

@@ -559,13 +559,15 @@ class MarketReviewRepository:
             )
             self._upsert_event(record, now=now)
             if extension is not None:
+                # 方向替换不迁移 sectors：跌停/炸板上的历史残留不是主题词，
+                # 改判为收盘涨停后应按「当日板块内容」流程重新写入。
                 self._restore_event_extension(
                     normalized_date,
                     record.market,
                     record.code,
                     record.direction,
                     extension,
-                    include_sectors=record.direction == "up" and record.closed_at_limit,
+                    include_sectors=False,
                     include_reasons=record.direction == "up",
                     now=now,
                 )

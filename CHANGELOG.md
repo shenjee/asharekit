@@ -14,7 +14,8 @@
 - 事件 `sectors` 只允许写入收盘涨停主题词（主叙事在前的有序列表）；炸板、跌停禁止新写；`limit_up_reasons` 仍不替代所属板块（对齐并关闭 [#25](https://github.com/shenjee/asharekit/issues/25) 的旧分层）
 - 主题词由 Agent 按 skill「当日板块内容」流程检索、交叉后经 `save-event-details` 写入；无自动找板块 CLI；存疑只写当次说明
 - 同花顺行业/概念保留为独立板块表；新增 `assets/stock_boards.meta.json` 版本四元组（分类体系=同花顺，体系版本可空，版本号=1.0，生效日期=2026-11-16）
-- 历史事件 `sectors` 不清空、不迁移、不重跑；云端迁移 `0007_sectors_theme_words.sql` 同步校验与 `replace_direction` 迁移规则
+- 历史事件 `sectors` 不清空、不迁移、不重跑；主题词只从 0.7.0 启用后的新交易日写入（勿与字典生效日混淆）
+- 云端迁移 `0007_sectors_theme_words.sql`：校验主题词只写收盘涨停；`replace_direction` **不**迁移 `sectors`（跌停/炸板残留不带入新收盘涨停）
 
 ### streak-picker
 
