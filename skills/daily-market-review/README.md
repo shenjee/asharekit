@@ -1,6 +1,6 @@
 # Daily Market Review
 
-随 asharekit 套件版本发布与安装（以 Release 的 `asharekit-vX.Y.Z.zip` 为准；本 skill 无独立版本号）。每日资本市场总体复盘 Skill，用于整理、保存和查看指定交易日的市场复盘数据。收盘涨停的 `sectors` 由同花顺板块字典圈组求交后写回，不再写入东财行业标签。封单额、首次涨停时间、收盘价、个股流通市值和成交额仍由 `save-events` 用东财涨停/炸板股池补缺。
+随 asharekit 套件版本发布与安装（以 Release 的 `asharekit-vX.Y.Z.zip` 为准；本 skill 无独立版本号）。每日资本市场总体复盘 Skill，用于整理、保存和查看指定交易日的市场复盘数据。收盘涨停的 `sectors` 记当日市场主叙事主题词（由 Agent 检索交叉后写入）；同花顺行业/概念留在独立板块表供查询，不写进事件。封单额、首次涨停时间、收盘价、个股流通市值和成交额仍由 `save-events` 用东财涨停/炸板股池补缺。
 
 ## 功能
 

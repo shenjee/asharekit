@@ -4,6 +4,24 @@
 
 版本约定：只公布套件 semver（见根目录 `VERSION`）。skill 没有独立版本号；任一 skill 出现破坏性变更，只抬升本套件版本。
 
+## 0.7.0
+
+破坏性口径变更（[#32](https://github.com/shenjee/asharekit/issues/32)）：事件 `sectors` 改记当日市场主叙事主题词，不再由同花顺字典圈组写回。
+
+### daily-market-review
+
+- `save-events` 不再自动圈组并写回 `sectors`；`classify-sectors` 改为只读查询同花顺字典圈组，永不落事件
+- 事件 `sectors` 只允许写入收盘涨停主题词（主叙事在前的有序列表）；炸板、跌停禁止新写；`limit_up_reasons` 仍不替代所属板块（对齐并关闭 [#25](https://github.com/shenjee/asharekit/issues/25) 的旧分层）
+- 主题词由 Agent 按 skill「当日板块内容」流程检索、交叉后经 `save-event-details` 写入；无自动找板块 CLI；存疑只写当次说明
+- 同花顺行业/概念保留为独立板块表；新增 `assets/stock_boards.meta.json` 版本四元组（分类体系=同花顺，体系版本可空，版本号=1.0，生效日期=2026-11-16）
+- 历史事件 `sectors` 不清空、不迁移、不重跑；主题词只从 0.7.0 启用后的新交易日写入（勿与字典生效日混淆）
+- 云端迁移 `0007_sectors_theme_words.sql`：校验主题词只写收盘涨停；`replace_direction` **不**迁移 `sectors`（跌停/炸板残留不带入新收盘涨停）
+
+### streak-picker
+
+- 强势板块与名单展示只读事件主题词 `sectors`；不查询、不展示同花顺资格
+- **不改** [#21](https://github.com/shenjee/asharekit/issues/21) 一排 / 二排选股门槛
+
 ## 0.6.0
 
 首个正式套件版本（接续 `0.6.0-alpha.*` 测试版）。本版起停止双轨「口径」号：安装、文档与 Release 只认 `asharekit-v0.6.0`。

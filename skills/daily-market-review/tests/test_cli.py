@@ -98,31 +98,16 @@ class TestCli(unittest.TestCase):
             self.assertEqual(payload["data"]["enrich"]["patch_count"], 1)
             self.assertTrue(payload["data"]["enrich"]["written"])
             self.assertNotIn("sectors", payload["data"]["enrich"]["filled"]["sh 603366 up"])
-            solo_concepts = [
-                "PPP概念",
-                "储能",
-                "充电桩",
-                "光伏概念",
-                "净水概念",
-                "区块链",
-                "参股银行",
-                "建筑节能",
-                "智能家居",
-                "特斯拉概念",
-                "碳中和",
-                "空气能热泵",
-                "蚂蚁集团概念",
-            ]
-            self.assertEqual(payload["data"]["sectors"]["assignments"][0]["sectors"], solo_concepts)
+            self.assertNotIn("sectors", payload["data"])
 
             get_buffer = io.StringIO()
             with patch("sys.stdout", get_buffer):
                 rc = cli.main(["--backend", "sqlite", "--db", str(db_path), "get", "--date", "2026-08-21"])
             ladder = json.loads(get_buffer.getvalue())["data"]["ladder"]["groups"][0]["stocks"][0]
-            self.assertEqual(ladder["sectors"], solo_concepts)
+            self.assertEqual(ladder["sectors"], [])
             self.assertEqual(ladder["close_price"], 25.66)
 
-    def test_save_events_writes_shared_concepts_and_skips_broken_boards(self) -> None:
+    def test_save_events_does_not_write_dictionary_sectors(self) -> None:
         events = [
             {
                 "market": "sz",
@@ -172,13 +157,19 @@ class TestCli(unittest.TestCase):
                     )
             self.assertEqual(rc, 0)
             payload = json.loads(buffer.getvalue())
-            by_code = {item["code"]: item["sectors"] for item in payload["data"]["sectors"]["assignments"]}
-            self.assertEqual(by_code["002905"], ["文化传媒概念", "虚拟现实"])
-            self.assertEqual(by_code["603103"], ["文化传媒概念", "虚拟现实"])
-            self.assertNotIn("002425", by_code)
+            self.assertNotIn("sectors", payload["data"])
 
-            dry = io.StringIO()
-            with patch("sys.stdout", dry):
+            get_buffer = io.StringIO()
+            with patch("sys.stdout", get_buffer):
+                rc = cli.main(["--backend", "sqlite", "--db", str(db_path), "get", "--date", "2026-08-21"])
+            day = json.loads(get_buffer.getvalue())["data"]
+            closed = day["ladder"]["groups"]
+            for group in closed:
+                for stock in group["stocks"]:
+                    self.assertEqual(stock["sectors"], [])
+
+            query = io.StringIO()
+            with patch("sys.stdout", query):
                 rc = cli.main(
                     [
                         "--backend",
@@ -188,11 +179,19 @@ class TestCli(unittest.TestCase):
                         "classify-sectors",
                         "--date",
                         "2026-08-21",
-                        "--dry-run",
                     ]
                 )
             self.assertEqual(rc, 0)
-            self.assertFalse(json.loads(dry.getvalue())["data"]["written"])
+            report = json.loads(query.getvalue())["data"]
+            self.assertFalse(report["written"])
+            self.assertTrue(report["dry_run"])
+            self.assertEqual(report["dictionary_version"]["分类体系"], "同花顺")
+            self.assertEqual(report["dictionary_version"]["版本号"], "1.0")
+            self.assertEqual(report["dictionary_version"]["生效日期"], "2026-11-16")
+            by_code = {item["code"]: item["boards"] for item in report["assignments"]}
+            self.assertEqual(by_code["002905"], ["文化传媒概念", "虚拟现实"])
+            self.assertEqual(by_code["603103"], ["文化传媒概念", "虚拟现实"])
+            self.assertNotIn("002425", by_code)
 
     def test_save_events_keeps_events_when_eastmoney_is_unavailable(self) -> None:
         from marketreview.sources.eastmoney import EastMoneyPoolError

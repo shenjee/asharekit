@@ -201,6 +201,8 @@ def validate_event_detail_payload(detail: Mapping[str, Any]) -> None:
         raise InvalidFieldValueError(f"缺少字段：{', '.join(sorted(missing_identity))}")
 
     direction = detail.get("direction")
+    if "sectors" in detail and direction != "up":
+        raise InvalidFieldValueError("sectors 只允许写入收盘涨停（direction=up）；炸板、跌停不写")
     if "limit_up_reasons" in detail and direction != "up":
         raise InvalidFieldValueError("limit_up_reasons 只允许写入 direction=up 的事件")
     if "first_limit_time" in detail and direction != "up":

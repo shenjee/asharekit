@@ -189,12 +189,12 @@ class TestGoldenLadder(unittest.TestCase):
 
         broken = ladder.broken_limit_up[0]
         self.assertEqual(broken.code, "300001")
-        self.assertEqual(broken.sectors, ["科技"])
+        self.assertEqual(broken.sectors, [])
         self.assertIsNone(broken.auction_ratio)
 
         self.assertEqual(ladder.opened_limit_down[0].code, "600519")
         self.assertEqual(ladder.closed_limit_down[0].code, "600002")
-        self.assertEqual(ladder.closed_limit_down[0].sectors, ["地产"])
+        self.assertEqual(ladder.closed_limit_down[0].sectors, [])
         self.assertEqual(ladder.closed_limit_down[0].limit_up_reasons, [])
 
 

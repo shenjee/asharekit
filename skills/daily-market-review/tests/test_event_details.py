@@ -315,22 +315,37 @@ class TestPriceLimitEventDetails(unittest.TestCase):
         self.assertIn("limit_up_reasons", str(ctx.exception))
         self.assertEqual(self.repo.get_price_limit_event_details("2026-08-21"), [])
 
-    def test_down_event_can_save_sectors(self) -> None:
+    def test_down_event_rejects_sectors(self) -> None:
         self._save_parent(direction="down", streak_height=0)
-        self.repo.save_price_limit_event_details(
-            "2026-08-21",
-            [
-                {
-                    "market": "sh",
-                    "code": "600519",
-                    "direction": "down",
-                    "sectors": ["地产"],
-                }
-            ],
-        )
-        record = self._get_one()
-        self.assertEqual(record.sectors, ["地产"])
-        self.assertEqual(record.limit_up_reasons, [])
+        with self.assertRaises(InvalidFieldValueError) as ctx:
+            self.repo.save_price_limit_event_details(
+                "2026-08-21",
+                [
+                    {
+                        "market": "sh",
+                        "code": "600519",
+                        "direction": "down",
+                        "sectors": ["地产"],
+                    }
+                ],
+            )
+        self.assertIn("sectors", str(ctx.exception))
+
+    def test_broken_limit_up_rejects_sectors(self) -> None:
+        self._save_parent(direction="up", closed_at_limit=False, streak_height=0)
+        with self.assertRaises(InvalidFieldValueError) as ctx:
+            self.repo.save_price_limit_event_details(
+                "2026-08-21",
+                [
+                    {
+                        "market": "sh",
+                        "code": "600519",
+                        "direction": "up",
+                        "sectors": ["题材"],
+                    }
+                ],
+            )
+        self.assertIn("收盘涨停", str(ctx.exception))
 
     def test_delete_event_cascades_extension_rows(self) -> None:
         self._save_parent()
@@ -362,7 +377,7 @@ class TestPriceLimitEventDetails(unittest.TestCase):
             0,
         )
 
-    def test_replace_direction_migrates_generic_fields_but_not_reasons(self) -> None:
+    def test_replace_direction_migrates_generic_fields_but_not_reasons_or_sectors(self) -> None:
         self._save_parent(direction="up", streak_height=4)
         self.repo.save_price_limit_event_details(
             "2026-08-21",
@@ -391,7 +406,7 @@ class TestPriceLimitEventDetails(unittest.TestCase):
         self.assertEqual(events[0].direction, "down")
         record = self._get_one()
         self.assertEqual(record.direction, "down")
-        self.assertEqual(record.sectors, ["白酒"])
+        self.assertEqual(record.sectors, [])
         self.assertEqual(record.limit_up_reasons, [])
         self.assertEqual(record.previous_close, 1520.5)
         self.assertIs(record.is_leader, True)
@@ -400,8 +415,12 @@ class TestPriceLimitEventDetails(unittest.TestCase):
             self.conn.execute("SELECT COUNT(*) FROM daily_price_limit_event_reason").fetchone()[0],
             0,
         )
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM daily_price_limit_event_sector").fetchone()[0],
+            0,
+        )
 
-    def test_replace_direction_down_to_up_does_not_invent_reasons(self) -> None:
+    def test_replace_direction_down_to_up_does_not_carry_leftover_sectors(self) -> None:
         self._save_parent(direction="down", streak_height=0)
         self.repo.save_price_limit_event_details(
             "2026-08-21",
@@ -410,10 +429,17 @@ class TestPriceLimitEventDetails(unittest.TestCase):
                     "market": "sh",
                     "code": "600519",
                     "direction": "down",
-                    "sectors": ["地产"],
                     "note": "打开跌停后改判涨停",
                 }
             ],
+        )
+        # 模拟历史跌停行上残留的 sectors（新口径禁止再写入，改判也不带走）。
+        self.conn.execute(
+            """
+            INSERT INTO daily_price_limit_event_sector
+            (trade_date, market, code, direction, position, value)
+            VALUES ('2026-08-21', 'sh', '600519', 'down', 0, '地产')
+            """
         )
         self.repo.replace_price_limit_event_direction(
             "2026-08-21",
@@ -424,9 +450,13 @@ class TestPriceLimitEventDetails(unittest.TestCase):
         )
         record = self._get_one()
         self.assertEqual(record.direction, "up")
-        self.assertEqual(record.sectors, ["地产"])
+        self.assertEqual(record.sectors, [])
         self.assertEqual(record.limit_up_reasons, [])
         self.assertEqual(record.note, "打开跌停后改判涨停")
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM daily_price_limit_event_sector").fetchone()[0],
+            0,
+        )
 
     def test_note_whitespace_normalizes_to_null(self) -> None:
         self._save_parent()

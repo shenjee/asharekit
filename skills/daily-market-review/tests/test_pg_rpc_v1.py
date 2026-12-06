@@ -34,6 +34,7 @@ MIGRATIONS = [
     ROOT / "sql" / "migrations" / "0003_marketreview_v1_sync.sql",
     ROOT / "sql" / "migrations" / "0005_median_change_pct_scale.sql",
     ROOT / "sql" / "migrations" / "0006_limit_up_strength.sql",
+    ROOT / "sql" / "migrations" / "0007_sectors_theme_words.sql",
 ]
 CONTAINER = "dmr-pg-rpc-v1"
 DATABASE = "marketreview_v1_test"
@@ -475,6 +476,23 @@ class PostgresRpcTest(unittest.TestCase):
                 ],
             },
         )
+        error = self._rpc_error(
+            "marketreview_save_event_details",
+            {
+                "schema_version": 1,
+                "trade_date": "2026-08-21",
+                "batch_time": BATCH,
+                "details": [
+                    {
+                        "market": "sh",
+                        "code": "600519",
+                        "direction": "up",
+                        "sectors": ["白酒", "消费"],
+                    }
+                ],
+            },
+        )
+        self.assertIn("sectors 只允许写入收盘涨停", error)
         self._rpc(
             "marketreview_save_event_details",
             {
@@ -488,7 +506,6 @@ class PostgresRpcTest(unittest.TestCase):
                         "direction": "up",
                         "is_leader": False,
                         "note": None,
-                        "sectors": ["白酒", "消费"],
                     }
                 ],
             },
@@ -607,7 +624,7 @@ class PostgresRpcTest(unittest.TestCase):
         self.assertEqual(snapshot["events"][0]["created_at"], BATCH_2)
         self.assertEqual(snapshot["counts"]["details"], 0)
         self.assertEqual(snapshot["counts"]["reasons"], 0)
-        self.assertEqual([row["value"] for row in snapshot["sectors"]], ["白酒"])
+        self.assertEqual(snapshot["counts"]["sectors"], 0)
         self.assertEqual(snapshot["history"][-1]["change_kind"], "direction_replace")
         verified = self._rpc(
             "marketreview_replace_direction_preimage",
@@ -625,7 +642,7 @@ class PostgresRpcTest(unittest.TestCase):
         self.assertEqual(verified["new"]["event"]["direction"], "down")
         self.assertEqual(verified["new"]["event"]["created_at"], BATCH_2)
         self.assertEqual(verified["new"]["reasons"], [])
-        self.assertEqual(verified["new"]["sectors"], ["白酒"])
+        self.assertEqual(verified["new"]["sectors"], [])
 
     def test_missing_sync_keys_do_not_delete(self) -> None:
         self._rpc(

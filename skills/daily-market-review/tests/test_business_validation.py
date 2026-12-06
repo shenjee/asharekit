@@ -120,6 +120,17 @@ class TestWriteGuard(unittest.TestCase):
                 }
             )
 
+    def test_rejects_sectors_on_down_event(self) -> None:
+        with self.assertRaises(InvalidFieldValueError):
+            self.guard.validate_event_detail(
+                {
+                    "market": "sh",
+                    "code": "600519",
+                    "direction": "down",
+                    "sectors": ["地产"],
+                }
+            )
+
     def test_rejects_non_positive_price(self) -> None:
         with self.assertRaises(InvalidFieldValueError):
             self.guard.validate_event_detail(
