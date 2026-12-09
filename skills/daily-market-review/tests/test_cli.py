@@ -665,6 +665,81 @@ class TestCli(unittest.TestCase):
             payload = json.loads(buffer.getvalue())
             self.assertEqual(payload["data"]["status"], "sqlite")
 
+    def test_enrich_events_all_sleeps_between_dates_and_sums_noop(self) -> None:
+        event_a = {
+            "market": "sh",
+            "code": "603366",
+            "name": "日出东方",
+            "direction": "up",
+            "closed_at_limit": True,
+            "limit_rate_bp": 1000,
+            "streak_height": 5,
+        }
+        event_b = {
+            **event_a,
+            "code": "600001",
+            "name": "另一只",
+        }
+        sleeps: list[float] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "market_review.sqlite3"
+            for date, event in (("2026-08-20", event_a), ("2026-08-21", event_b)):
+                buffer = io.StringIO()
+                with patch("sys.stdin", io.StringIO(json.dumps({"events": [event]}))):
+                    with patch("sys.stdout", buffer):
+                        rc = cli.main(
+                            [
+                                "--backend",
+                                "sqlite",
+                                "--db",
+                                str(db_path),
+                                "save-events",
+                                "--date",
+                                date,
+                                "--input",
+                                "-",
+                            ]
+                        )
+                self.assertEqual(rc, 0)
+
+            def fake_enrich(_repo, trade_date, **_kwargs):
+                if trade_date == "2026-08-20":
+                    return {
+                        "trade_date": trade_date,
+                        "patch_count": 0,
+                        "warning_count": 0,
+                        "noop_skipped": 2,
+                    }
+                return {
+                    "trade_date": trade_date,
+                    "patch_count": 1,
+                    "warning_count": 0,
+                    "noop_skipped": 3,
+                }
+
+            buffer = io.StringIO()
+            with patch("cli.time.sleep", side_effect=lambda seconds: sleeps.append(seconds)):
+                with patch("marketreview.enrich.enrich_events", side_effect=fake_enrich):
+                    with patch("sys.stdout", buffer):
+                        rc = cli.main(
+                            [
+                                "--backend",
+                                "sqlite",
+                                "--db",
+                                str(db_path),
+                                "enrich-events",
+                                "--all",
+                                "--dry-run",
+                            ]
+                        )
+            self.assertEqual(rc, 0)
+            payload = json.loads(buffer.getvalue())
+            self.assertTrue(payload["ok"])
+            self.assertEqual(payload["data"]["date_count"], 2)
+            self.assertEqual(payload["data"]["noop_skipped"], 5)
+            self.assertEqual(payload["data"]["patch_count"], 1)
+            self.assertEqual(sleeps, [cli.ENRICH_ALL_DATE_SLEEP_SECONDS])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import unittest
 from unittest import mock
 
@@ -160,6 +161,24 @@ class FetchPoolTest(unittest.TestCase):
             with self.assertRaises(EastMoneyPoolError):
                 EastMoneyLimitPoolClient.fetch_zt_pool("2026-11-12")
 
+    def test_retries_sleep_exponential_backoff_then_raise(self) -> None:
+        sleeps: list[float] = []
+
+        def boom(*_args: object, **_kwargs: object) -> object:
+            raise TimeoutError("boom")
+
+        with mock.patch(
+            "marketreview.sources.eastmoney.urllib.request.urlopen",
+            side_effect=boom,
+        ), mock.patch(
+            "marketreview.sources.eastmoney.time.sleep",
+            side_effect=lambda seconds: sleeps.append(seconds),
+        ):
+            with self.assertRaises(EastMoneyPoolError):
+                EastMoneyLimitPoolClient._fetch_json("https://example.invalid/pool")
+        self.assertEqual(sleeps, [0.5, 1.0])
+        self.assertEqual(EastMoneyLimitPoolClient.RETRY_BACKOFF_SECONDS[:2], (0.5, 1.0))
+
 
 class BuildPatchesTest(unittest.TestCase):
     def test_fills_only_missing_fields_and_not_sectors(self) -> None:
@@ -219,6 +238,39 @@ class BuildPatchesTest(unittest.TestCase):
         # 其余缺字段仍补；seal_amount 相同不进 patch
         self.assertNotIn("seal_amount", patches[0])
         self.assertEqual(report["warning_count"], 0)
+        self.assertEqual(report["noop_skipped"], 0)
+
+    def test_force_skips_tiny_float_noise_and_counts_noop(self) -> None:
+        # 相邻浮点（相对偏差 ≪ 1e-9）：裸 != 会写，现跳过并计 noop_skipped；不告警
+        noisy = math.nextafter(170182252.0, math.inf)
+        self.assertNotEqual(noisy, 170182252.0)
+        details = [
+            _detail(
+                seal_amount=noisy,
+                close_price=25.66,
+                first_limit_time="09:30:18",
+                stock_float_market_cap=4943043301.08,
+                turnover_amount=38862070.0,
+            )
+        ]
+        patches, report = build_enrich_patches(
+            [_event()], details, [_stock()], [], force=True
+        )
+        self.assertEqual(patches, [])
+        self.assertEqual(report["noop_skipped"], 1)
+        self.assertEqual(report["warning_count"], 0)
+
+    def test_force_overwrites_when_above_tiny_eps_but_below_warn(self) -> None:
+        # 大于 1e-9、小于 ±1%：应覆盖；告警仍沉默
+        dirty = 170182252.0 * 1.005
+        details = [_detail(seal_amount=dirty)]
+        patches, report = build_enrich_patches(
+            [_event()], details, [_stock()], [], force=True
+        )
+        self.assertEqual(patches[0]["seal_amount"], 170182252.0)
+        self.assertEqual(report["noop_skipped"], 0)
+        self.assertEqual(report["warning_count"], 0)
+        self.assertTrue(report["seal_amount_warnings"] == [])
 
     def test_within_one_percent_does_not_warn(self) -> None:
         # 东财 170182252；库值偏差 0.5% 不告警
