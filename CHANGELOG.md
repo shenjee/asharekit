@@ -4,6 +4,21 @@
 
 版本约定：只公布套件 semver（见根目录 `VERSION`）。skill 没有独立版本号；任一 skill 出现破坏性变更，只抬升本套件版本。
 
+## 0.7.2
+
+跟进 `enrich-events --all` 大规模回溯的健壮性（[#36](https://github.com/shenjee/asharekit/issues/36)）。不改 `--force` / `--fields` / `--all` 契约，不 bump 主版本。
+
+### daily-market-review
+
+- `--all` 相邻交易日请求之间固定间隔约 **0.5s**，减轻东财限流
+- 东财股池 HTTP 重试改为短指数退避（约 **0.5s → 1s → 2s**）
+- force 覆盖对数值字段改用极小相对阈（约 **`1e-9`**），不再用裸 `!=`；告警仍为 **±1%**，与覆盖判定解耦
+- 报告可选增加 **`noop_skipped`**：因浮点容差跳过覆盖的字段计数（单日与 `--all` 汇总均含）
+
+### streak-picker
+
+- 无变更
+
 ## 0.7.1
 
 修复沪市涨停 `seal_amount` 历史脏数据无法自愈的问题（[#34](https://github.com/shenjee/asharekit/issues/34)）。现行东财 `fund → seal_amount` 映射保持不变。

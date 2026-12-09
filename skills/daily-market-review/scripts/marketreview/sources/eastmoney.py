@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -114,6 +115,8 @@ def _parse_stock(item: object, *, closed: bool) -> LimitPoolStock:
 class EastMoneyLimitPoolClient:
     TIMEOUT = 15
     MAX_RETRIES = 3
+    # 失败后、下一次重试前的短指数退避（秒）；第三次失败即抛出，不再 sleep。
+    RETRY_BACKOFF_SECONDS = (0.5, 1.0, 2.0)
 
     @classmethod
     def fetch_zt_pool(cls, trade_date: str) -> list[LimitPoolStock]:
@@ -142,11 +145,15 @@ class EastMoneyLimitPoolClient:
     @classmethod
     def _fetch_json(cls, url: str) -> object:
         last_error: Exception | None = None
-        for _ in range(cls.MAX_RETRIES):
+        for attempt in range(cls.MAX_RETRIES):
             try:
                 request = urllib.request.Request(url, headers={"User-Agent": "daily-market-review/0.1"})
                 with urllib.request.urlopen(request, timeout=cls.TIMEOUT) as response:
                     return json.loads(response.read().decode("utf-8"))
             except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
                 last_error = exc
+                if attempt + 1 >= cls.MAX_RETRIES:
+                    break
+                delay = cls.RETRY_BACKOFF_SECONDS[min(attempt, len(cls.RETRY_BACKOFF_SECONDS) - 1)]
+                time.sleep(delay)
         raise EastMoneyPoolError(f"东财股池请求失败：{last_error}")

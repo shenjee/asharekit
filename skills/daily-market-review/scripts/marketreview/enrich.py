@@ -7,7 +7,8 @@
 - 不写 sectors：事件 sectors 记当日主题词，由 Agent 经 save-event-details 写入；东财 hybk 与同花顺字典都不写入；
 - 不写 limit_up_reasons（东财池没有该字段；媒体涨停原因长句不进所属板块）；
 - 连板数对账只报告、不改账；
-- seal_amount 与东财 fund 双方均有值且相对偏差超过 ±1% 时记入警告（不因此失败）；告警只针对 seal_amount。
+- seal_amount 与东财 fund 双方均有值且相对偏差超过 ±1% 时记入警告（不因此失败）；告警只针对 seal_amount；
+- force 覆盖用极小相对阈（FORCE_OVERWRITE_REL_EPS），与告警 ±1% 解耦；因容差跳过的字段计入 noop_skipped。
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ _DETAIL_FILL_FIELD_SET = frozenset(DETAIL_FILL_FIELDS)
 
 # 双方均有 seal_amount 时，相对东财值偏差超过该比例则告警（不失败）。
 SEAL_AMOUNT_WARN_RATIO = 0.01
+# force 覆盖用的极小相对阈：远小于告警 ±1%，仅过滤浮点噪声，不抬到 warn 口径。
+FORCE_OVERWRITE_REL_EPS = 1e-9
 
 
 def parse_force_fields(raw: str | None, *, force: bool) -> frozenset[str] | None:
@@ -80,6 +83,17 @@ def _relative_diff(current: float, incoming: float) -> float:
         return 0.0
     denom = abs(incoming) if incoming != 0 else abs(current)
     return abs(current - incoming) / denom
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _force_materially_differs(current: object, incoming: object) -> bool:
+    """force 覆盖判定：数值用极小相对阈，其它类型仍用 !=。"""
+    if _is_number(current) and _is_number(incoming):
+        return _relative_diff(float(current), float(incoming)) > FORCE_OVERWRITE_REL_EPS
+    return current != incoming
 
 
 def _seal_amount_warning(
@@ -142,6 +156,7 @@ def build_enrich_patches(
     streak_mismatch: list[dict[str, Any]] = []
     market_mismatch: list[dict[str, Any]] = []
     seal_amount_warnings: list[dict[str, Any]] = []
+    noop_skipped = 0
 
     for event in events:
         if event.direction != "up":
@@ -173,11 +188,16 @@ def build_enrich_patches(
                 patch[field] = incoming
                 fields.append(field)
                 continue
-            if field in overwrite_fields and current != incoming:
+            if field not in overwrite_fields:
+                continue
+            if _force_materially_differs(current, incoming):
                 patch[field] = incoming
                 fields.append(field)
                 if field == "seal_amount":
                     seal_forced = True
+            elif current != incoming:
+                # 仅数值浮点噪声：旧 != 会写 patch，现按容差跳过
+                noop_skipped += 1
 
         warning = _seal_amount_warning(
             identity=identity,
@@ -218,6 +238,7 @@ def build_enrich_patches(
         "force_fields": sorted(overwrite_fields) if force else [],
         "seal_amount_warnings": seal_amount_warnings,
         "warning_count": len(seal_amount_warnings),
+        "noop_skipped": noop_skipped,
     }
     return patches, report
 

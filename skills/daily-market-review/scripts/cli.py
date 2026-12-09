@@ -5,7 +5,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from typing import Any
+
+# enrich-events --all：相邻交易日请求之间的固定间隔（秒），减轻东财限流。
+ENRICH_ALL_DATE_SLEEP_SECONDS = 0.5
 
 from marketreview.business_validation import default_write_guard
 from marketreview.calendar import CalendarUnavailableError, TradingCalendar
@@ -243,7 +247,10 @@ def cmd_enrich_events(args: argparse.Namespace) -> int:
         errors: list[dict[str, str]] = []
         patch_count = 0
         warning_count = 0
-        for raw_date in dates:
+        noop_skipped = 0
+        for index, raw_date in enumerate(dates):
+            if index > 0:
+                time.sleep(ENRICH_ALL_DATE_SLEEP_SECONDS)
             try:
                 trade_date = guard.validate_write_trade_date(raw_date)
             except MarketReviewError as exc:
@@ -257,6 +264,7 @@ def cmd_enrich_events(args: argparse.Namespace) -> int:
             date_reports.append(report)
             patch_count += int(report.get("patch_count") or 0)
             warning_count += int(report.get("warning_count") or 0)
+            noop_skipped += int(report.get("noop_skipped") or 0)
         _success(
             {
                 "mode": "all",
@@ -268,6 +276,7 @@ def cmd_enrich_events(args: argparse.Namespace) -> int:
                 "date_count": len(dates),
                 "patch_count": patch_count,
                 "warning_count": warning_count,
+                "noop_skipped": noop_skipped,
                 "error_count": len(errors),
                 "errors": errors,
                 "date_reports": date_reports,
