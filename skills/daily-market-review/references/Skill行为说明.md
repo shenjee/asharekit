@@ -229,7 +229,7 @@ get 回读；各类分别报告采集结果与保存结果
 
 ### 涨停强度明细
 
-`save-events` 落库成功后自动从东方财富涨停/炸板股池补齐范围内 `direction=up` 事件的 `seal_amount`、`first_limit_time`、`close_price`、`stock_float_market_cap`、`turnover_amount`（只补缺，不覆盖已有值；跌停不参与）。这一步包含在 `save-events` 里。拉源失败时事件已落库，命令返回 `SOURCE_UNAVAILABLE`，不要重跑 `save-events`；历史日期和只要报告不写库时用 `enrich-events`（`--dry-run`）。东财没给到、或要改成人工值时才 `save-event-details`。东财行业标签与同花顺字典圈组都不写入 `sectors`。写入口径：
+`save-events` 落库成功后自动从东方财富涨停/炸板股池补齐范围内 `direction=up` 事件的 `seal_amount`、`first_limit_time`、`close_price`、`stock_float_market_cap`、`turnover_amount`（默认只补缺，不覆盖已有值；跌停不参与）。这一步包含在 `save-events` 里。拉源失败时事件已落库，命令返回 `SOURCE_UNAVAILABLE`，不要重跑 `save-events`。历史回填、全量对账或纠正脏 `seal_amount` 用 `enrich-events`：`--dry-run` 只出报告；`--force`（默认关闭）用东财值覆盖已有补缺字段；`--fields`（须搭配 `--force`，逗号分隔）限定覆盖字段，省略则全部 5 个；`--all` 对当前后端全部已有事件交易日处理（与 `--date` 二选一）。`seal_amount` 与东财值双方均有且相对偏差超过 ±1% 时记入 `seal_amount_warnings`（告警、不失败；只针对封单额）。东财没给到、或要改成人工值时才 `save-event-details`。东财行业标签与同花顺字典圈组都不写入 `sectors`。写入口径：
 
 | 字段 | 写入口径 |
 | --- | --- |

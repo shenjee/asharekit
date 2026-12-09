@@ -190,31 +190,91 @@ def cmd_classify_sectors(args: argparse.Namespace) -> int:
 
 
 def cmd_enrich_events(args: argparse.Namespace) -> int:
-    from marketreview.enrich import enrich_events
+    from marketreview.enrich import enrich_events, list_enrich_trade_dates, parse_force_fields
     from marketreview.sources.eastmoney import EastMoneyLimitPoolClient, EastMoneyPoolError
 
-    guard = default_write_guard()
-    trade_date = guard.validate_write_trade_date(args.date)
+    force = bool(getattr(args, "force", False))
+    dry_run = bool(args.dry_run)
+    use_all = bool(getattr(args, "all_dates", False))
+    if use_all and args.date:
+        _failure("enrich-events 的 --date 与 --all 不能同时使用")
+        return 1
+    if not use_all and not args.date:
+        _failure("enrich-events 须指定 --date 或 --all")
+        return 1
     try:
+        force_fields = parse_force_fields(getattr(args, "fields", None), force=force)
+    except ValueError as exc:
+        _failure(str(exc))
+        return 1
+
+    guard = default_write_guard()
+
+    def _enrich_one(repo: Any, trade_date: str) -> dict[str, Any]:
         zt_pool = EastMoneyLimitPoolClient.fetch_zt_pool(trade_date)
         zb_pool = EastMoneyLimitPoolClient.fetch_zb_pool(trade_date)
-    except EastMoneyPoolError as exc:
-        _failure(str(exc), code="SOURCE_UNAVAILABLE")
-        return 1
+        return enrich_events(
+            repo,
+            trade_date,
+            zt_pool=zt_pool,
+            zb_pool=zb_pool,
+            dry_run=dry_run,
+            force=force,
+            force_fields=force_fields,
+        )
+
     with open_repository(
         backend=args.backend,
         db_path=args.db,
         state_dir=getattr(args, "state_dir", None),
     ) as repo:
-        report = enrich_events(
-            repo,
-            trade_date,
-            zt_pool=zt_pool,
-            zb_pool=zb_pool,
-            dry_run=args.dry_run,
+        if not use_all:
+            trade_date = guard.validate_write_trade_date(args.date)
+            try:
+                report = _enrich_one(repo, trade_date)
+            except EastMoneyPoolError as exc:
+                _failure(str(exc), code="SOURCE_UNAVAILABLE")
+                return 1
+            _success(report)
+            return 0
+
+        dates = list_enrich_trade_dates(repo)
+        date_reports: list[dict[str, Any]] = []
+        errors: list[dict[str, str]] = []
+        patch_count = 0
+        warning_count = 0
+        for raw_date in dates:
+            try:
+                trade_date = guard.validate_write_trade_date(raw_date)
+            except MarketReviewError as exc:
+                errors.append({"trade_date": raw_date, "error": str(exc)})
+                continue
+            try:
+                report = _enrich_one(repo, trade_date)
+            except EastMoneyPoolError as exc:
+                errors.append({"trade_date": trade_date, "error": str(exc)})
+                continue
+            date_reports.append(report)
+            patch_count += int(report.get("patch_count") or 0)
+            warning_count += int(report.get("warning_count") or 0)
+        _success(
+            {
+                "mode": "all",
+                "source": "eastmoney",
+                "dry_run": dry_run,
+                "force": force,
+                "force_fields": sorted(force_fields) if force_fields is not None else [],
+                "trade_dates": dates,
+                "date_count": len(dates),
+                "patch_count": patch_count,
+                "warning_count": warning_count,
+                "error_count": len(errors),
+                "errors": errors,
+                "date_reports": date_reports,
+                "written": bool(patch_count) and not dry_run,
+            }
         )
-    _success(report)
-    return 0
+        return 0
 
 
 def cmd_delete_event(args: argparse.Namespace) -> int:
@@ -403,10 +463,34 @@ def build_parser() -> argparse.ArgumentParser:
 
     enrich_events_parser = subparsers.add_parser(
         "enrich-events",
-        help="用东方财富涨停/炸板股池补齐当日事件明细（只补缺，不写 sectors）",
+        help="用东方财富涨停/炸板股池补齐事件明细（默认只补缺；可选 --force 覆盖；不写 sectors）",
     )
-    enrich_events_parser.add_argument("--date", required=True)
-    enrich_events_parser.add_argument("--dry-run", action="store_true", help="只生成补缺报告，不写库")
+    enrich_events_parser.add_argument(
+        "--date",
+        default=None,
+        help="单个交易日；与 --all 二选一",
+    )
+    enrich_events_parser.add_argument(
+        "--all",
+        dest="all_dates",
+        action="store_true",
+        help="对当前后端全部已有涨跌停事件的交易日补缺/对账（全历史）",
+    )
+    enrich_events_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="用东财股池值覆盖已有明细补缺字段（默认关闭；可用 --fields 限定字段）",
+    )
+    enrich_events_parser.add_argument(
+        "--fields",
+        default=None,
+        help=(
+            "配合 --force：逗号分隔要覆盖的补缺字段；"
+            "省略则覆盖全部 5 个（seal_amount,first_limit_time,close_price,"
+            "stock_float_market_cap,turnover_amount）"
+        ),
+    )
+    enrich_events_parser.add_argument("--dry-run", action="store_true", help="只生成补缺/偏差报告，不写库")
     enrich_events_parser.set_defaults(func=cmd_enrich_events)
 
     delete_event_parser = subparsers.add_parser("delete-event", help="Delete one event")
