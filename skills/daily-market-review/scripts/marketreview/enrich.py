@@ -2,31 +2,56 @@
 
 口径：
 - 默认只补缺，不覆盖：明细字段当前为 None 时才写入；
-- `--force`（默认关闭）时：东财有值则覆盖已有明细补缺字段（用于纠正历史脏 seal_amount 等）；
+- `--force`（默认关闭）时：东财有值则覆盖已有明细补缺字段；可用 `--fields` 限定要覆盖的字段（默认全部 5 个）；
 - 只处理 direction=up：收盘涨停对涨停池，炸板对炸板池，按 6 位代码匹配；跌停不参与补缺，也不进未匹配；
 - 不写 sectors：事件 sectors 记当日主题词，由 Agent 经 save-event-details 写入；东财 hybk 与同花顺字典都不写入；
 - 不写 limit_up_reasons（东财池没有该字段；媒体涨停原因长句不进所属板块）；
 - 连板数对账只报告、不改账；
-- seal_amount 与东财 fund 双方均有值且相对偏差超过 ±1% 时记入警告（不因此失败）。
+- seal_amount 与东财 fund 双方均有值且相对偏差超过 ±1% 时记入警告（不因此失败）；告警只针对 seal_amount。
 """
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any, Protocol, Sequence
 
 from .schema import DayRead, PriceLimitEventDetailRecord, PriceLimitEventRecord
 from .sources.eastmoney import LimitPoolStock
 
-_DETAIL_FILL_FIELDS = (
+DETAIL_FILL_FIELDS = (
     "seal_amount",
     "first_limit_time",
     "close_price",
     "stock_float_market_cap",
     "turnover_amount",
 )
+_DETAIL_FILL_FIELDS = DETAIL_FILL_FIELDS
+_DETAIL_FILL_FIELD_SET = frozenset(DETAIL_FILL_FIELDS)
 
 # 双方均有 seal_amount 时，相对东财值偏差超过该比例则告警（不失败）。
 SEAL_AMOUNT_WARN_RATIO = 0.01
+
+
+def parse_force_fields(raw: str | None, *, force: bool) -> frozenset[str] | None:
+    """解析 `--fields`。未 force 时返回 None；force 且未给 fields 时返回全部补缺字段。
+
+    `--fields` 必须搭配 `--force`。字段名逗号分隔，只能是 DETAIL_FILL_FIELDS 成员。
+    """
+    if raw is not None and not force:
+        raise ValueError("--fields 需要 --force")
+    if not force:
+        return None
+    if raw is None:
+        return frozenset(DETAIL_FILL_FIELDS)
+    parts = [part.strip() for part in raw.split(",")]
+    names = [part for part in parts if part]
+    if not names:
+        raise ValueError("--fields 不能为空；请给出补缺字段名，逗号分隔")
+    unknown = sorted({name for name in names if name not in _DETAIL_FILL_FIELD_SET})
+    if unknown:
+        allowed = ", ".join(DETAIL_FILL_FIELDS)
+        raise ValueError(f"--fields 含非法字段：{', '.join(unknown)}；允许：{allowed}")
+    # 保序去重后的集合；顺序对覆盖逻辑无影响
+    return frozenset(names)
 
 
 class _DayReader(Protocol):
@@ -91,8 +116,22 @@ def build_enrich_patches(
     zb_pool: list[LimitPoolStock],
     *,
     force: bool = False,
+    force_fields: frozenset[str] | Sequence[str] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """生成补缺（或 force 覆盖）patch 与对账报告。不改账，写库由调用方决定。"""
+    """生成补缺（或 force 覆盖）patch 与对账报告。不改账，写库由调用方决定。
+
+    force_fields：仅当 force=True 时生效；为 None 时覆盖全部 DETAIL_FILL_FIELDS。
+    缺字段补缺仍对全部补缺字段生效，不受 force_fields 限制。
+    """
+    if force:
+        overwrite_fields = (
+            frozenset(DETAIL_FILL_FIELDS)
+            if force_fields is None
+            else frozenset(force_fields)
+        )
+    else:
+        overwrite_fields = frozenset()
+
     detail_by_id = {(d.market, d.code, d.direction): d for d in details}
     zt_by_code = {s.code: s for s in zt_pool}
     zb_by_code = {s.code: s for s in zb_pool}
@@ -125,7 +164,7 @@ def build_enrich_patches(
         }
         fields: list[str] = []
         seal_forced = False
-        for field in _DETAIL_FILL_FIELDS:
+        for field in DETAIL_FILL_FIELDS:
             current = getattr(detail, field) if detail is not None else None
             incoming = getattr(stock, field)
             if incoming is None:
@@ -134,7 +173,7 @@ def build_enrich_patches(
                 patch[field] = incoming
                 fields.append(field)
                 continue
-            if force and current != incoming:
+            if field in overwrite_fields and current != incoming:
                 patch[field] = incoming
                 fields.append(field)
                 if field == "seal_amount":
@@ -176,6 +215,7 @@ def build_enrich_patches(
         "streak_mismatch": streak_mismatch,
         "market_mismatch": market_mismatch,
         "force": force,
+        "force_fields": sorted(overwrite_fields) if force else [],
         "seal_amount_warnings": seal_amount_warnings,
         "warning_count": len(seal_amount_warnings),
     }
@@ -190,6 +230,7 @@ def enrich_events(
     zb_pool: list[LimitPoolStock],
     dry_run: bool = False,
     force: bool = False,
+    force_fields: frozenset[str] | Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """读当日事件与明细，生成补缺/force patch，非 dry-run 时写库。返回 JSON 报告。"""
     day = repo.read_day(trade_date, None)
@@ -199,6 +240,7 @@ def enrich_events(
         zt_pool,
         zb_pool,
         force=force,
+        force_fields=force_fields,
     )
     if patches and not dry_run:
         repo.save_price_limit_event_details(trade_date, patches)

@@ -7,7 +7,12 @@ from unittest import mock
 
 import _bootstrap  # noqa: F401
 
-from marketreview.enrich import build_enrich_patches, enrich_events
+from marketreview.enrich import (
+    DETAIL_FILL_FIELDS,
+    build_enrich_patches,
+    enrich_events,
+    parse_force_fields,
+)
 from marketreview.schema import PriceLimitEventDetailRecord, PriceLimitEventRecord
 from marketreview.sources.eastmoney import (
     EastMoneyLimitPoolClient,
@@ -186,9 +191,25 @@ class BuildPatchesTest(unittest.TestCase):
         self.assertEqual(patches[0]["seal_amount"], 170182252.0)
         self.assertEqual(patches[0]["close_price"], 25.66)
         self.assertTrue(report["force"])
+        self.assertEqual(report["force_fields"], sorted(DETAIL_FILL_FIELDS))
         self.assertEqual(report["warning_count"], 1)
         self.assertTrue(report["seal_amount_warnings"][0]["forced"])
         self.assertIn("seal_amount", report["filled"]["sh 603366 up"])
+
+    def test_force_fields_limits_overwrite_to_seal_amount(self) -> None:
+        details = [_detail(seal_amount=999.0, close_price=1.0)]
+        patches, report = build_enrich_patches(
+            [_event()],
+            details,
+            [_stock()],
+            [],
+            force=True,
+            force_fields=frozenset({"seal_amount"}),
+        )
+        self.assertEqual(patches[0]["seal_amount"], 170182252.0)
+        self.assertNotIn("close_price", patches[0])  # 已有 close_price 不在 force 范围
+        self.assertEqual(report["force_fields"], ["seal_amount"])
+        self.assertTrue(report["seal_amount_warnings"][0]["forced"])
 
     def test_force_skips_identical_seal_amount(self) -> None:
         details = [_detail(seal_amount=170182252.0)]
@@ -316,6 +337,29 @@ class ListEnrichTradeDatesTest(unittest.TestCase):
             list_enrich_trade_dates(repo),
             ["2026-12-03", "2026-12-04"],
         )
+
+
+class ParseForceFieldsTest(unittest.TestCase):
+    def test_fields_requires_force(self) -> None:
+        with self.assertRaisesRegex(ValueError, "--fields 需要 --force"):
+            parse_force_fields("seal_amount", force=False)
+
+    def test_bare_force_means_all_fields(self) -> None:
+        self.assertEqual(parse_force_fields(None, force=True), frozenset(DETAIL_FILL_FIELDS))
+
+    def test_comma_separated_subset(self) -> None:
+        self.assertEqual(
+            parse_force_fields("seal_amount, first_limit_time", force=True),
+            frozenset({"seal_amount", "first_limit_time"}),
+        )
+
+    def test_rejects_unknown_field(self) -> None:
+        with self.assertRaisesRegex(ValueError, "非法字段"):
+            parse_force_fields("seal_amount,sectors", force=True)
+
+    def test_rejects_empty_fields(self) -> None:
+        with self.assertRaisesRegex(ValueError, "不能为空"):
+            parse_force_fields(" , ", force=True)
 
 
 if __name__ == "__main__":

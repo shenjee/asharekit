@@ -190,7 +190,7 @@ def cmd_classify_sectors(args: argparse.Namespace) -> int:
 
 
 def cmd_enrich_events(args: argparse.Namespace) -> int:
-    from marketreview.enrich import enrich_events, list_enrich_trade_dates
+    from marketreview.enrich import enrich_events, list_enrich_trade_dates, parse_force_fields
     from marketreview.sources.eastmoney import EastMoneyLimitPoolClient, EastMoneyPoolError
 
     force = bool(getattr(args, "force", False))
@@ -201,6 +201,11 @@ def cmd_enrich_events(args: argparse.Namespace) -> int:
         return 1
     if not use_all and not args.date:
         _failure("enrich-events 须指定 --date 或 --all")
+        return 1
+    try:
+        force_fields = parse_force_fields(getattr(args, "fields", None), force=force)
+    except ValueError as exc:
+        _failure(str(exc))
         return 1
 
     guard = default_write_guard()
@@ -215,6 +220,7 @@ def cmd_enrich_events(args: argparse.Namespace) -> int:
             zb_pool=zb_pool,
             dry_run=dry_run,
             force=force,
+            force_fields=force_fields,
         )
 
     with open_repository(
@@ -257,6 +263,7 @@ def cmd_enrich_events(args: argparse.Namespace) -> int:
                 "source": "eastmoney",
                 "dry_run": dry_run,
                 "force": force,
+                "force_fields": sorted(force_fields) if force_fields is not None else [],
                 "trade_dates": dates,
                 "date_count": len(dates),
                 "patch_count": patch_count,
@@ -472,7 +479,16 @@ def build_parser() -> argparse.ArgumentParser:
     enrich_events_parser.add_argument(
         "--force",
         action="store_true",
-        help="用东财股池值覆盖已有明细补缺字段（默认关闭；用于纠正历史脏 seal_amount）",
+        help="用东财股池值覆盖已有明细补缺字段（默认关闭；可用 --fields 限定字段）",
+    )
+    enrich_events_parser.add_argument(
+        "--fields",
+        default=None,
+        help=(
+            "配合 --force：逗号分隔要覆盖的补缺字段；"
+            "省略则覆盖全部 5 个（seal_amount,first_limit_time,close_price,"
+            "stock_float_market_cap,turnover_amount）"
+        ),
     )
     enrich_events_parser.add_argument("--dry-run", action="store_true", help="只生成补缺/偏差报告，不写库")
     enrich_events_parser.set_defaults(func=cmd_enrich_events)

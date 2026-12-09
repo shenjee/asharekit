@@ -10,9 +10,9 @@
 
 ### daily-market-review
 
-- `enrich-events` 新增 opt-in `--force`（**默认关闭**）：开启后用东财股池值覆盖已有明细补缺字段；默认路径仍只补缺、不覆盖
+- `enrich-events` 新增 opt-in `--force`（**默认关闭**）：开启后用东财股池值覆盖已有明细补缺字段；可用 `--fields`（逗号分隔）限定字段，省略则覆盖全部 5 个；`--fields` 必须搭配 `--force`；默认路径仍只补缺、不覆盖
 - `enrich-events` 新增 `--all`：对**当前选用后端**中全部已有涨跌停事件的交易日做补缺/对账（与 `--date` 二选一）；不硬编码 SQLite 或 Supabase
-- `seal_amount` 与东财值双方均有且相对偏差超过 **±1%** 时写入 `seal_amount_warnings`（`--dry-run` 与写库均可看到）；写库时仅告警、**不**因此失败
+- `seal_amount` 与东财值双方均有且相对偏差超过 **±1%** 时写入 `seal_amount_warnings`（`--dry-run` 与写库均可看到）；写库时仅告警、**不**因此失败；告警只针对 `seal_amount`
 - `save-events` 落库后自动补缺仍默认不 force；报告中可含上述警告
 
 ### streak-picker

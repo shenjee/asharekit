@@ -50,6 +50,7 @@ python3 "<skill-dir>/scripts/cli.py" save-event-details --date 2026-08-21 --inpu
 python3 "<skill-dir>/scripts/cli.py" classify-sectors --date 2026-08-21
 python3 "<skill-dir>/scripts/cli.py" enrich-events --date 2026-08-21
 python3 "<skill-dir>/scripts/cli.py" enrich-events --all --dry-run
+python3 "<skill-dir>/scripts/cli.py" enrich-events --all --force --fields seal_amount
 python3 "<skill-dir>/scripts/cli.py" enrich-events --all --force
 python3 "<skill-dir>/scripts/cli.py" delete-event --date 2026-08-21 --market sh --code 600519 --direction up
 python3 "<skill-dir>/scripts/cli.py" replace-direction --date 2026-08-21 --market sh --code 600519 --old-direction up --input -
@@ -141,7 +142,7 @@ CLI 输出统一为：
 - 完成业务校验后调用 CLI 写入
 - 事件扩展只能关联已保存的涨跌停事件；`limit_up_reasons` 只允许 `direction=up`
 - **`save-events` 落库后自动补缺**，不需要再跑第二条命令：用东方财富涨停/炸板股池补齐当日向上事件（收盘涨停、炸板）的封单额、首次涨停时间、收盘价、个股流通市值和成交额。默认只补缺、不覆盖已有值；跌停不参与补缺和对账；连板数对账不一致只报告、不改账。东财池没有涨停原因字段，不写 `limit_up_reasons`。东财行业标签与同花顺字典圈组都**不**写入 `sectors`。拉源失败报 `SOURCE_UNAVAILABLE`，已经写下的事件不回滚。`seal_amount` 与东财值双方均有且相对偏差超过 ±1% 时，报告里给出 `seal_amount_warnings`（告警、不失败）
-- **`enrich-events`**：历史回填、`--dry-run` 对账，以及纠正已写入的错误封单额。默认只补缺；**`--force`（默认关闭）** 时用东财值覆盖已有补缺字段。`--date` 与 **`--all`** 二选一：`--all` 对当前后端全部已有涨跌停事件的交易日处理（修用户当前选用的 SQLite 或 Supabase，不写死某一侧）。建议先 `--all --dry-run` 看警告与 patch，再 `--all --force` 写库
+- **`enrich-events`**：历史回填、`--dry-run` 对账，以及纠正已写入的错误封单额。默认只补缺；**`--force`（默认关闭）** 时用东财值覆盖已有补缺字段；**`--fields`**（须搭配 `--force`）用逗号限定字段，省略则覆盖全部 5 个。`--date` 与 **`--all`** 二选一：`--all` 对当前后端全部已有涨跌停事件的交易日处理（修用户当前选用的 SQLite 或 Supabase，不写死某一侧）。建议先 `--all --dry-run` 看警告与 patch，再 `--all --force --fields seal_amount` 精确修封单额
 - **`sectors` 记当日市场主叙事主题词**（不是同花顺概念名，也不是媒体原因长句）。只写收盘涨停；炸板、跌停不写。有序列表：主叙事在前，次标签往后追加，不合并近义词。由 Agent 按「当日板块内容」流程检索、交叉后，用 `save-event-details` 写入；不要做自动找板块 CLI，也不要把存疑项写入 `sectors`（存疑只写在当次说明）。同花顺行业/概念留在独立板块表（`assets/stock_boards.csv` + `stock_boards.meta.json`）供查询；`classify-sectors` 只读现算字典圈组，永不写事件。历史 `sectors` 不清空、不迁移、不重跑。口径见 `references/Skill行为说明.md`
 - 三只指数（上证、深证成指、创业板指）可通过内置腾讯日 K 自动补齐
 - 首轮交付：对照请求范围报告已确认项；涨跌停须按适用类分别报告**采集结果与保存结果**；**仅当存在未完成项、写入失败或提交结果未知时**列出未完成项并明确「未完成」；范围内均已核验写入成功时可报告该范围已完成
