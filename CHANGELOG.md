@@ -4,6 +4,20 @@
 
 版本约定：只公布套件 semver（见根目录 `VERSION`）。skill 没有独立版本号；任一 skill 出现破坏性变更，只抬升本套件版本。
 
+## 0.7.3
+
+补注中位数涨跌幅自算样本口径（[#38](https://github.com/shenjee/asharekit/issues/38)）。纯口径/行为文档修正；package 仍不计算中位数，不 bump 主版本，不回填历史台账。
+
+### daily-market-review
+
+- 权威口径 §2.4：保留「直接记录证券软件展示的全市场中位数；未取得时留空」；若根据个股行情自算，样本须排除已退市、已摘牌、已合并的旧代码以及**停牌**股票（按上市状态或权威退市/摘牌/合并/停牌名单识别）
+- 行为说明「市场宽度」核验行与上述自算排除规则对齐
+- 上涨/下跌家数仍只录软件展示值；本切片不跟改家数自算规则
+
+### streak-picker
+
+- 无变更
+
 ## 0.7.2
 
 跟进 `enrich-events --all` 大规模回溯的健壮性（[#36](https://github.com/shenjee/asharekit/issues/36)）。不改 `--force` / `--fields` / `--all` 契约，不 bump 主版本。
