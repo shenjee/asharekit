@@ -29,6 +29,7 @@
       "turnover_amount_cy": null,
       "turnover_amount_sh": 123000000000,
       "turnover_amount_sz": null,
+      "noon_turnover_amount": null,
       "cy_index_prev_close": null,
       "sh_index_prev_close": null,
       "sz_index_prev_close": null
@@ -58,6 +59,7 @@
       "turnover_amount_cy": null,
       "turnover_amount_sh": null,
       "turnover_amount_sz": null,
+      "noon_turnover_amount": null,
       "cy_index_prev_close": null,
       "sh_index_prev_close": null,
       "sz_index_prev_close": null

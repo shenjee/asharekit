@@ -266,6 +266,8 @@ class TestCli(unittest.TestCase):
             payload = json.loads(buffer.getvalue())
             self.assertTrue(payload["ok"])
             self.assertEqual(payload["data"]["review"]["pe_sh"], 17.0)
+            self.assertIn("noon_turnover_amount", payload["data"]["review"])
+            self.assertIsNone(payload["data"]["review"]["noon_turnover_amount"])
             self.assertEqual(
                 payload["data"]["ladder"],
                 {
@@ -275,6 +277,58 @@ class TestCli(unittest.TestCase):
                     "closed_limit_down": [],
                 },
             )
+
+    def test_save_review_and_get_round_trip_noon_turnover_amount(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "market_review.sqlite3"
+            with patch(
+                "sys.stdin",
+                io.StringIO(json.dumps({"noon_turnover_amount": 874147300000.0, "pe_sh": 17.0})),
+            ):
+                rc = cli.main(
+                    [
+                        "--backend",
+                        "sqlite",
+                        "--db",
+                        str(db_path),
+                        "save-review",
+                        "--date",
+                        "2026-08-21",
+                        "--input",
+                        "-",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+
+            buffer = io.StringIO()
+            with patch("sys.stdout", buffer):
+                rc = cli.main(["--backend", "sqlite", "--db", str(db_path), "get", "--date", "2026-08-21"])
+            self.assertEqual(rc, 0)
+            payload = json.loads(buffer.getvalue())
+            self.assertEqual(payload["data"]["review"]["noon_turnover_amount"], 874147300000.0)
+            self.assertEqual(payload["data"]["review"]["pe_sh"], 17.0)
+
+            with patch("sys.stdin", io.StringIO(json.dumps({"noon_turnover_amount": None}))):
+                rc = cli.main(
+                    [
+                        "--backend",
+                        "sqlite",
+                        "--db",
+                        str(db_path),
+                        "save-review",
+                        "--date",
+                        "2026-08-21",
+                        "--input",
+                        "-",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            buffer = io.StringIO()
+            with patch("sys.stdout", buffer):
+                rc = cli.main(["--backend", "sqlite", "--db", str(db_path), "get", "--date", "2026-08-21"])
+            payload = json.loads(buffer.getvalue())
+            self.assertIsNone(payload["data"]["review"]["noon_turnover_amount"])
+            self.assertEqual(payload["data"]["review"]["pe_sh"], 17.0)
 
     def test_save_events_rejects_invalid_payload(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

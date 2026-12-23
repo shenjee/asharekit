@@ -42,6 +42,7 @@ _FLOAT_FIELDS = frozenset(
         "turnover_amount_sz",
         "turnover_amount_cy",
         "turnover_amount_bj",
+        "noon_turnover_amount",
         "total_market_cap",
         "float_market_cap",
         "pe_sh",

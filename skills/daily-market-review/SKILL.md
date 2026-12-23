@@ -191,7 +191,7 @@ CLI 输出统一为：
 | 连板 | `summary`：首板、连板、连板率、最高板、最高板代表、`streak_by_height` |
 | 两融 | `review` 三项融资余额；`summary.margin_balance_total` |
 | 指数 | `review` 收盘点位；`summary` 中对应指数的涨跌点数和涨跌幅 |
-| 成交额 | `review` 上海/深圳/创业板/北京；`summary.turnover_amount_total` |
+| 成交额 | `review` 上海/深圳/创业板/北京/中午成交额合计；`summary.turnover_amount_total` |
 | 市值与估值 | `review` 总市值、流通市值、四项 PE |
 | 平均股价 | `review.avg_stock_price` |
 

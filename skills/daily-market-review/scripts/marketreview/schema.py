@@ -24,6 +24,7 @@ ATOMIC_FIELD_NAMES: frozenset[str] = frozenset(
         "turnover_amount_sz",
         "turnover_amount_cy",
         "turnover_amount_bj",
+        "noon_turnover_amount",
         "total_market_cap",
         "float_market_cap",
         "pe_sh",
@@ -257,6 +258,7 @@ class DailyMarketReviewAtoms:
     turnover_amount_sz: float | None = None
     turnover_amount_cy: float | None = None
     turnover_amount_bj: float | None = None
+    noon_turnover_amount: float | None = None
     total_market_cap: float | None = None
     float_market_cap: float | None = None
     pe_sh: float | None = None

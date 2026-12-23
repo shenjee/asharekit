@@ -22,6 +22,7 @@ from marketreview.sqlite_schema import (
     DDL_DAILY_PRICE_LIMIT_EVENT,
     init_db,
 )
+from marketreview.summary import compute_summary, review_to_dict
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "golden_2026_08_21.json"
 
@@ -88,6 +89,57 @@ class TestMarketReviewRepository(unittest.TestCase):
         self.repo.save_review("2026-08-21", fields={"median_change_pct": -0.00205})
         review = self.repo.get_review("2026-08-21")
         self.assertEqual(review.median_change_pct, -0.0021)
+
+    def test_noon_turnover_amount_write_omit_and_null_clear(self) -> None:
+        self.repo.save_review(
+            "2026-08-21",
+            fields={
+                "noon_turnover_amount": 874147300000.0,
+                "turnover_amount_sh": 10.0,
+                "pe_sh": 17.0,
+            },
+        )
+        review = self.repo.get_review("2026-08-21")
+        assert review is not None
+        self.assertEqual(review.noon_turnover_amount, 874147300000.0)
+        self.assertEqual(review.turnover_amount_sh, 10.0)
+        self.assertEqual(review.pe_sh, 17.0)
+
+        self.repo.save_review("2026-08-21", fields={"pe_sh": 18.0})
+        review = self.repo.get_review("2026-08-21")
+        assert review is not None
+        self.assertEqual(review.noon_turnover_amount, 874147300000.0)
+        self.assertEqual(review.pe_sh, 18.0)
+        self.assertEqual(review.turnover_amount_sh, 10.0)
+
+        self.repo.save_review("2026-08-21", fields={"noon_turnover_amount": 0})
+        review = self.repo.get_review("2026-08-21")
+        assert review is not None
+        self.assertEqual(review.noon_turnover_amount, 0.0)
+        self.assertEqual(review.pe_sh, 18.0)
+
+        self.repo.save_review("2026-08-21", fields={"noon_turnover_amount": None})
+        review = self.repo.get_review("2026-08-21")
+        assert review is not None
+        self.assertIsNone(review.noon_turnover_amount)
+        self.assertEqual(review.pe_sh, 18.0)
+        self.assertEqual(review.turnover_amount_sh, 10.0)
+        self.assertIsNone(review_to_dict(review)["noon_turnover_amount"])
+
+    def test_noon_turnover_amount_does_not_change_full_day_total(self) -> None:
+        self.repo.save_review(
+            "2026-08-21",
+            fields={
+                "turnover_amount_sh": 10.0,
+                "turnover_amount_sz": 20.0,
+                "turnover_amount_bj": 5.0,
+                "noon_turnover_amount": 874147300000.0,
+            },
+        )
+        review = self.repo.get_review("2026-08-21")
+        summary = compute_summary(review, [])
+        self.assertEqual(summary["turnover_amount_total"], 35.0)
+        self.assertEqual(review.noon_turnover_amount, 874147300000.0)
 
     def test_save_review_rejects_bool_for_integer_field(self) -> None:
         with self.assertRaises(InvalidFieldValueError):
@@ -255,6 +307,134 @@ class TestSchemaInit(unittest.TestCase):
             self.assertEqual(conn.execute("PRAGMA foreign_keys").fetchone()[0], 1)
         finally:
             conn.close()
+
+    def test_init_db_adds_noon_turnover_amount_as_null_on_existing_rows(self) -> None:
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.execute(
+                """
+                CREATE TABLE daily_market_review (
+                    trade_date TEXT NOT NULL PRIMARY KEY,
+                    pullback_count INTEGER,
+                    median_change_pct REAL,
+                    advancing_count INTEGER,
+                    declining_count INTEGER,
+                    margin_balance_sh REAL,
+                    margin_balance_sz REAL,
+                    margin_balance_bj REAL,
+                    sh_index_close REAL,
+                    sh_index_prev_close REAL,
+                    sz_index_close REAL,
+                    sz_index_prev_close REAL,
+                    cy_index_close REAL,
+                    cy_index_prev_close REAL,
+                    turnover_amount_sh REAL,
+                    turnover_amount_sz REAL,
+                    turnover_amount_cy REAL,
+                    turnover_amount_bj REAL,
+                    total_market_cap REAL,
+                    float_market_cap REAL,
+                    pe_sh REAL,
+                    pe_sz REAL,
+                    pe_cy REAL,
+                    pe_all REAL,
+                    avg_stock_price REAL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                ) STRICT
+                """
+            )
+            conn.execute(
+                """
+                INSERT INTO daily_market_review (
+                    trade_date, turnover_amount_sh, turnover_amount_sz, turnover_amount_bj,
+                    created_at, updated_at
+                ) VALUES (
+                    '2026-08-21', 10.0, 20.0, 5.0,
+                    '2026-08-21T00:00:00+00:00', '2026-08-21T00:00:00+00:00'
+                )
+                """
+            )
+            conn.commit()
+            columns_before = {
+                row[1] for row in conn.execute("PRAGMA table_info(daily_market_review)")
+            }
+            self.assertNotIn("noon_turnover_amount", columns_before)
+            init_db(conn)
+            columns_after = {
+                row[1] for row in conn.execute("PRAGMA table_info(daily_market_review)")
+            }
+            self.assertIn("noon_turnover_amount", columns_after)
+            row = conn.execute(
+                """
+                SELECT noon_turnover_amount, turnover_amount_sh, turnover_amount_sz, turnover_amount_bj
+                FROM daily_market_review WHERE trade_date = '2026-08-21'
+                """
+            ).fetchone()
+            self.assertIsNone(row[0])
+            self.assertNotEqual(row[0], 0)
+            self.assertEqual(tuple(row[1:]), (10.0, 20.0, 5.0))
+        finally:
+            conn.close()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "old.sqlite3"
+            old = sqlite3.connect(path)
+            try:
+                old.execute(
+                    """
+                    CREATE TABLE daily_market_review (
+                        trade_date TEXT NOT NULL PRIMARY KEY,
+                        pullback_count INTEGER,
+                        median_change_pct REAL,
+                        advancing_count INTEGER,
+                        declining_count INTEGER,
+                        margin_balance_sh REAL,
+                        margin_balance_sz REAL,
+                        margin_balance_bj REAL,
+                        sh_index_close REAL,
+                        sh_index_prev_close REAL,
+                        sz_index_close REAL,
+                        sz_index_prev_close REAL,
+                        cy_index_close REAL,
+                        cy_index_prev_close REAL,
+                        turnover_amount_sh REAL,
+                        turnover_amount_sz REAL,
+                        turnover_amount_cy REAL,
+                        turnover_amount_bj REAL,
+                        total_market_cap REAL,
+                        float_market_cap REAL,
+                        pe_sh REAL,
+                        pe_sz REAL,
+                        pe_cy REAL,
+                        pe_all REAL,
+                        avg_stock_price REAL,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    ) STRICT
+                    """
+                )
+                old.execute(
+                    """
+                    INSERT INTO daily_market_review (
+                        trade_date, turnover_amount_sh, created_at, updated_at
+                    ) VALUES (
+                        '2026-08-21', 10.0,
+                        '2026-08-21T00:00:00+00:00', '2026-08-21T00:00:00+00:00'
+                    )
+                    """
+                )
+                old.commit()
+            finally:
+                old.close()
+            with MarketReviewRepository(path) as repo:
+                review = repo.get_review("2026-08-21")
+                assert review is not None
+                self.assertIsNone(review.noon_turnover_amount)
+                self.assertEqual(review.turnover_amount_sh, 10.0)
+                payload = review_to_dict(review)
+                self.assertIn("noon_turnover_amount", payload)
+                self.assertIsNone(payload["noon_turnover_amount"])
 
     def test_init_db_rejects_in_transaction_connection_without_foreign_keys(self) -> None:
         conn = sqlite3.connect(":memory:")

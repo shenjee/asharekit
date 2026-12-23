@@ -741,6 +741,52 @@ class TestSyncPush(SyncCase):
         stored = self.cloud.groups["review:" + DAY]["review"]["median_change_pct"]
         self.assertEqual(stored, 0.0117)
 
+    def test_noon_turnover_amount_round_trip_keeps_value_and_null(self) -> None:
+        with MarketReviewRepository(self.db) as repo:
+            repo.save_review(
+                DAY,
+                {
+                    "pe_sh": 1.0,
+                    "noon_turnover_amount": 874147300000.0,
+                    "turnover_amount_sh": 10.0,
+                    "turnover_amount_sz": 20.0,
+                    "turnover_amount_bj": 5.0,
+                },
+            )
+        _stamp_review(self.db, DAY, T1)
+        pushed = self.push()
+        self.assertEqual(pushed["status"], "completed")
+        cloud_review = self.cloud.groups["review:" + DAY]["review"]
+        self.assertEqual(cloud_review["noon_turnover_amount"], 874147300000.0)
+        self.assertEqual(cloud_review["turnover_amount_sh"], 10.0)
+
+        other = Path(self.tmp.name) / "pull.sqlite3"
+        pulled = self.pull(other)
+        self.assertEqual(pulled["status"], "completed")
+        with MarketReviewRepository(other) as repo:
+            review = repo.get_review(DAY)
+            assert review is not None
+            self.assertEqual(review.noon_turnover_amount, 874147300000.0)
+            self.assertEqual(review.turnover_amount_sh, 10.0)
+
+        with MarketReviewRepository(self.db) as repo:
+            repo.save_review(DAY, {"noon_turnover_amount": None})
+        _stamp_review(self.db, DAY, T2)
+        cleared = self.push()
+        self.assertEqual(cleared["status"], "completed")
+        cloud_review = self.cloud.groups["review:" + DAY]["review"]
+        self.assertIsNone(cloud_review["noon_turnover_amount"])
+        self.assertNotEqual(cloud_review["noon_turnover_amount"], 0)
+
+        other_null = Path(self.tmp.name) / "pull-null.sqlite3"
+        pulled_null = self.pull(other_null)
+        self.assertEqual(pulled_null["status"], "completed")
+        with MarketReviewRepository(other_null) as repo:
+            review = repo.get_review(DAY)
+            assert review is not None
+            self.assertIsNone(review.noon_turnover_amount)
+            self.assertEqual(review.pe_sh, 1.0)
+
 
 class TestSyncPull(SyncCase):
     def test_cloud_ahead_downloads_and_local_only_blocks(self) -> None:

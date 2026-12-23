@@ -4,6 +4,23 @@
 
 版本约定：只公布套件 semver（见根目录 `VERSION`）。skill 没有独立版本号；任一 skill 出现破坏性变更，只抬升本套件版本。
 
+## 0.8.0
+
+台账新增可空原子字段「中午成交额合计」（[#41](https://github.com/shenjee/asharekit/issues/41)），并纳入中位数涨跌幅改为沪深个股自算（[#40](https://github.com/shenjee/asharekit/issues/40)）。同步键集变严：须先部署云端迁移 `0008`，再让新客户端读云端或向云端同步。`schema_version` 仍为 1。不回填历史台账和飞书，不改飞书表结构。
+
+### daily-market-review
+
+- [#40](https://github.com/shenjee/asharekit/issues/40)：中位数涨跌幅只按个股行情自算，统计市场范围是上海、深圳，不含北京市场（北交所）。去掉「优先直接记录证券软件展示的中位数」。上涨家数、下跌家数仍覆盖上海、深圳和北京，且仍只录软件展示值。回头波、北京成交额、北京融资余额的市场范围未改。package 不计算、也不过滤中位数。
+- [#41](https://github.com/shenjee/asharekit/issues/41)：总体复盘增加可空字段 `noon_turnover_amount`（中午成交额合计），按元存储；`null` 表示未取得，不用 `0` 表示未取得。`save-review` 按现有 patch 语义处理；`get` 与同步上传、下载都带上该字段。不把它写入全天 `turnover_amount_total`。全天成交额四个字段和合计公式不变。
+- 中午口径：上证指数 `sh000001` + 深证综指 `sz399106` + 北证50 `bj899050`，截至当日 11:30 的累计成交额。新浪 15 分钟与 5 分钟 K 线须核对一致。完整复盘或点名成交额时采集；取不到则留空并列入未完成。点名其他字段不扩大范围。package 不取这项数。
+- 仍不处理盘中实时账本、开盘情绪或情绪周期阶段判断。收盘后的日度复盘可以保存截至 11:30 的中午成交额合计。
+- 云端迁移 `0008_noon_turnover_amount.sql`：加可空列，并替换 `review_json`、`patch_review_fields`、`sync_review_keys`、`insert_sync_review`。已发布的 `0001`–`0007` 不改。SQLite 新库建表含该列；打开已有库时补列，旧行保持空值。
+- 新客户端读取总体复盘要求云端 `review_json` 已含 `noon_turnover_amount`。未部署 `0008` 时，新客户端的 `get` 会因缺键失败。
+
+### streak-picker
+
+- 无变更
+
 ## 0.7.3
 
 补注中位数涨跌幅自算样本口径（[#38](https://github.com/shenjee/asharekit/issues/38)）。纯口径/行为文档修正；package 仍不计算中位数，不 bump 主版本，不回填历史台账。

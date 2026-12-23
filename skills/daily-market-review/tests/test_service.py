@@ -31,6 +31,7 @@ class TestMissingAtomicFields(unittest.TestCase):
         missing = missing_atomic_fields(self.repo, "2026-08-21")
         self.assertNotIn("pe_sh", missing)
         self.assertIn("pe_sz", missing)
+        self.assertIn("noon_turnover_amount", missing)
 
     def test_missing_atomic_fields_when_only_events_exist(self) -> None:
         self.repo.save_price_limit_events(
