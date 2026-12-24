@@ -80,6 +80,25 @@ class TestRuntimeDocsIsolation(unittest.TestCase):
         missing = [marker for marker in REQUIRED_SKILL_MARKERS if marker not in text]
         self.assertEqual(missing, [], f"SKILL.md 缺少验收所需段落: {missing}")
 
+    def test_noon_turnover_amount_is_documented(self) -> None:
+        fields = (SKILL_ROOT / "references" / "数据字段与口径.md").read_text(encoding="utf-8")
+        self.assertIn("noon_turnover_amount", fields)
+        self.assertIn("sh000001", fields)
+        self.assertIn("sz399106", fields)
+        self.assertIn("bj899050", fields)
+        self.assertIn("11:30", fields)
+        behavior = (SKILL_ROOT / "references" / "Skill行为说明.md").read_text(encoding="utf-8")
+        self.assertIn("noon_turnover_amount", behavior)
+        self.assertIn("15 分钟", behavior)
+        self.assertIn("5 分钟", behavior)
+        skill = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("中午成交额合计", skill)
+        appendix = (
+            SKILL_ROOT / "references" / "资本市场复盘指标说明与统计口径.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("noon_turnover_amount", appendix)
+        self.assertNotIn("不处理午间数据", appendix)
+
     def test_behavior_documents_verification_and_status_split(self) -> None:
         text = (SKILL_ROOT / "references" / "Skill行为说明.md").read_text(encoding="utf-8")
         missing = [marker for marker in REQUIRED_BEHAVIOR_MARKERS if marker not in text]

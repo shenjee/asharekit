@@ -37,6 +37,18 @@ class TestSummary(unittest.TestCase):
         self.assertEqual(summary["turnover_amount_total"], 35.0)
         self.assertEqual(summary["sh_index"]["change_points"], 20.0)
 
+    def test_noon_turnover_amount_is_not_folded_into_full_day_total(self) -> None:
+        review = DailyMarketReviewAtoms(
+            trade_date="2026-08-21",
+            turnover_amount_sh=10.0,
+            turnover_amount_sz=20.0,
+            turnover_amount_bj=5.0,
+            noon_turnover_amount=874147300000.0,
+        )
+        summary = compute_summary(review, [])
+        self.assertEqual(summary["turnover_amount_total"], 35.0)
+        self.assertNotIn("noon_turnover_amount", summary)
+
     def test_totals_require_all_components(self) -> None:
         review = DailyMarketReviewAtoms(
             trade_date="2026-08-21",

@@ -33,6 +33,7 @@ DDL_DAILY_MARKET_REVIEW = """
         turnover_amount_sz REAL,
         turnover_amount_cy REAL,
         turnover_amount_bj REAL,
+        noon_turnover_amount REAL,
         total_market_cap REAL,
         float_market_cap REAL,
         pe_sh REAL,
@@ -285,6 +286,16 @@ def _ensure_detail_strength_columns(conn: sqlite3.Connection) -> None:
             )
 
 
+def _ensure_review_noon_turnover_column(conn: sqlite3.Connection) -> None:
+    existing = {
+        row[1] for row in conn.execute("PRAGMA table_info(daily_market_review)")
+    }
+    if "noon_turnover_amount" not in existing:
+        conn.execute(
+            "ALTER TABLE daily_market_review ADD COLUMN noon_turnover_amount REAL"
+        )
+
+
 def init_db(db_path: PathLike) -> sqlite3.Connection:
     owns_connection = not isinstance(db_path, sqlite3.Connection)
     path_label: Path | str
@@ -299,6 +310,7 @@ def init_db(db_path: PathLike) -> sqlite3.Connection:
             for statement in DDL_STATEMENTS:
                 conn.execute(statement)
             _ensure_detail_strength_columns(conn)
+            _ensure_review_noon_turnover_column(conn)
     except (OSError, sqlite3.OperationalError) as exc:
         if owns_connection:
             conn.close()

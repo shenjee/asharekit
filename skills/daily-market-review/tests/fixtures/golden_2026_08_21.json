@@ -18,6 +18,7 @@
     "turnover_amount_sz": 1123456000000.0,
     "turnover_amount_cy": 345678000000.0,
     "turnover_amount_bj": 51234000000.0,
+    "noon_turnover_amount": null,
     "total_market_cap": 90000000000000.0,
     "float_market_cap": 70000000000000.0,
     "pe_sh": 17.0,

@@ -35,6 +35,7 @@ MIGRATIONS = [
     ROOT / "sql" / "migrations" / "0005_median_change_pct_scale.sql",
     ROOT / "sql" / "migrations" / "0006_limit_up_strength.sql",
     ROOT / "sql" / "migrations" / "0007_sectors_theme_words.sql",
+    ROOT / "sql" / "migrations" / "0008_noon_turnover_amount.sql",
 ]
 CONTAINER = "dmr-pg-rpc-v1"
 DATABASE = "marketreview_v1_test"
@@ -412,6 +413,8 @@ class PostgresRpcTest(unittest.TestCase):
         self.assertEqual(snapshot["counts"]["history"], 0)
         self.assertEqual(snapshot["counts"]["reviews"], 1)
         self.assertEqual(snapshot["history"], [])
+        self.assertIn("noon_turnover_amount", snapshot["reviews"][0])
+        self.assertIsNone(snapshot["reviews"][0]["noon_turnover_amount"])
 
     def test_review_patch_distinguishes_missing_null_and_zero(self) -> None:
         created = self._rpc(
@@ -455,6 +458,68 @@ class PostgresRpcTest(unittest.TestCase):
         self.assertEqual(review["created_at"], BATCH)
         self.assertEqual(review["updated_at"], BATCH_2)
         self.assertEqual(set(ATOMIC_FIELD_NAMES) - set(review), set())
+
+    def test_noon_turnover_amount_patch_keeps_null_and_full_day_fields(self) -> None:
+        created = self._rpc(
+            "marketreview_save_review",
+            {
+                "schema_version": 1,
+                "trade_date": "2026-08-21",
+                "batch_time": BATCH,
+                "fields": {
+                    "noon_turnover_amount": 874147300000.0,
+                    "turnover_amount_sh": 10.0,
+                    "turnover_amount_sz": 20.0,
+                    "turnover_amount_bj": 5.0,
+                },
+            },
+        )
+        self.assertFalse(created["noop"])
+        review = self._snapshot()["reviews"][0]
+        self.assertEqual(review["noon_turnover_amount"], 874147300000.0)
+        self.assertEqual(review["turnover_amount_sh"], 10.0)
+        omitted = self._rpc(
+            "marketreview_save_review",
+            {
+                "schema_version": 1,
+                "trade_date": "2026-08-21",
+                "batch_time": BATCH_2,
+                "fields": {"pe_sh": 17.0},
+            },
+        )
+        self.assertFalse(omitted["noop"])
+        review = self._snapshot()["reviews"][0]
+        self.assertEqual(review["noon_turnover_amount"], 874147300000.0)
+        self.assertEqual(review["pe_sh"], 17.0)
+        cleared = self._rpc(
+            "marketreview_save_review",
+            {
+                "schema_version": 1,
+                "trade_date": "2026-08-21",
+                "batch_time": BATCH_2,
+                "fields": {"noon_turnover_amount": None},
+            },
+        )
+        self.assertFalse(cleared["noop"])
+        review = self._snapshot()["reviews"][0]
+        self.assertIsNone(review["noon_turnover_amount"])
+        self.assertEqual(review["turnover_amount_sh"], 10.0)
+        self.assertEqual(review["turnover_amount_sz"], 20.0)
+        self.assertEqual(review["turnover_amount_bj"], 5.0)
+        self.assertEqual(review["pe_sh"], 17.0)
+
+    def test_sync_commit_keeps_noon_turnover_amount_value_and_null(self) -> None:
+        review = self._blank_review("2026-08-21")
+        review["review"]["noon_turnover_amount"] = 874147300000.0
+        committed = self._commit([review], operation_id="op-noon", digest="digest-noon", expected=0)
+        self.assertFalse(committed.get("noop", False))
+        snapshot = self._snapshot()["reviews"][0]
+        self.assertEqual(snapshot["noon_turnover_amount"], 874147300000.0)
+        review["review"]["noon_turnover_amount"] = None
+        cleared = self._commit([review], operation_id="op-noon-null", digest="digest-noon-null", expected=1)
+        self.assertFalse(cleared.get("noop", False))
+        snapshot = self._snapshot()["reviews"][0]
+        self.assertIsNone(snapshot["noon_turnover_amount"])
 
     def test_boolean_encoding_and_parent_rollback(self) -> None:
         self._rpc(
