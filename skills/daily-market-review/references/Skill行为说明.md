@@ -108,9 +108,9 @@ Agent 核对交易日期和三个市场余额齐全后直接调用 `save-review`
 
 三项都直接记录交易所当日公布值，不由系统按个股计算，保留两位小数。不用动态市盈率或滚动市盈率代替。上交所说明页写明上海市场平均市盈率是静态市盈率。深交所盘后统计当天公布的字段写「股票平均市盈率」（深圳市场）和「平均市盈率(倍)」（创业板）；文档把这两项记为静态市盈率。
 
-- 上海：上交所每日概况。`http://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_SJ_GPSJ_CJGK_MRGK_C&PRODUCT_CODE=01%2C02%2C03%2C11%2C17&type=inParams&SEARCH_DATE=YYYY-MM-DD`，取 `PRODUCT_CODE` 为 `17` 的 `AVG_PE_RATE`。查询需要请求头 `Referer: https://www.sse.com.cn/`。返回的 `TRADE_DATE` 必须等于目标交易日；`TRADE_DATE` 返回 `YYYYMMDD` 时，与目标交易日按同一天比较。说明页 `https://www.sse.com.cn/market/stockdata/price/sh/` 只作定义说明，不是取数页。
-- 深圳：深交所盘后统计。`https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1803_after&TABKEY=tab1&txtQueryDate=YYYY-MM-DD`，取深圳市场的「股票平均市盈率」。返回的日期必须等于目标交易日。
-- 创业板：同一深交所盘后统计，`TABKEY=tab4`，取创业板的「平均市盈率(倍)」。必须请求 `TABKEY=tab4`；只请求 `tab1` 时，创业板这一栏是空的。返回的日期必须等于目标交易日。
+- 上海：上交所每日概况。请求 `http://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_SJ_GPSJ_CJGK_MRGK_C&PRODUCT_CODE=01%2C02%2C03%2C11%2C17&type=inParams&SEARCH_DATE=YYYY-MM-DD`。查询需要请求头 `Referer: https://www.sse.com.cn/`。返回是 JSON。在 `result` 数组里找 `PRODUCT_CODE` 为 `17` 的那一行，取这一行的 `AVG_PE_RATE`。这一行的 `TRADE_DATE` 必须等于目标交易日；`TRADE_DATE` 返回 `YYYYMMDD` 时，与目标交易日按同一天比较。说明页 `https://www.sse.com.cn/market/stockdata/price/sh/` 只作定义说明，不是取数页。
+- 深圳：深交所盘后统计。请求 `https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1803_after&TABKEY=tab1&txtQueryDate=YYYY-MM-DD`。返回是 JSON 数组。取其中 `metadata.tabkey` 等于 `tab1` 的那一项。日期在这一项的 `metadata.subname`，格式为 `YYYY-MM-DD`，必须等于目标交易日。在这一项的 `data` 里，找 `zbmc` 等于「股票平均市盈率」的那一行，取 `brsz`。
+- 创业板：单独请求 `https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1803_after&TABKEY=tab4&txtQueryDate=YYYY-MM-DD`。必须请求 `TABKEY=tab4`；只请求 `tab1` 时，创业板这一栏是空的。返回是 JSON 数组。取其中 `metadata.tabkey` 等于 `tab4` 的那一项。日期同样在 `metadata.subname`，格式为 `YYYY-MM-DD`，必须等于目标交易日。在这一项的 `data` 里，找 `indicator` 去掉首尾空格后等于「平均市盈率(倍)」的那一行，取 `today`。
 
 某一市场取不到，或返回日期与目标交易日不一致，该字段留空并列入未完成。禁止用同花顺、指数 PE、上交所说明页代替。指数代码 `000001`、`399001`、`399006` 只用于指数点位。
 
@@ -342,7 +342,7 @@ get 回读；各类分别报告采集结果与保存结果
 | 市场宽度 | 中位数涨跌幅仍属市场宽度。上涨/下跌家数覆盖上海、深圳和北京，只录软件展示且同源；回头波仍录上海、深圳和北京的软件展示值。中位数涨跌幅只统计上海、深圳，不含北京市场（北交所 / `bj`），由 Skill 按个股行情自算后写入；样本排除北京市场股票（按上市市场识别）以及已退市/已摘牌/已合并旧代码和停牌（旧代码与停牌按上市状态或权威名单）。无法确认交易日、样本范围或自算结果则不写入 | 多源冲突且无法锁定收盘口径，或中位数无法确认交易日、样本范围或自算结果 → 不写，列冲突 |
 | 成交额 | 分市场口径；创业板已含在深圳中、不重复加总。完整复盘或点名成交额时，同时采集中午成交额合计并写入 `noon_turnover_amount`：上证指数 `sh000001` + 深证综指 `sz399106` + 北证50 `bj899050`，截至当日 11:30 的累计成交额；用新浪 15 分钟 K 线的 `amount`，把结束时间小于等于 11:30 的 K 线求和，再用 5 分钟 K 线按同一截点核对，两边一致才写入。写入前把亿元乘以 `1e8`。不能用全天分市场成交额代替。package 不取这项数。点名其他字段不扩大到中午成交额 | 单位、市场口径、交易日、截点或 15 分钟与 5 分钟核对不明 → 不写，列入未完成 |
 | 市值 / 平均股价 | 日期一致，单位可换算 | 无法确认则不写 |
-| 上海 / 深圳 / 创业板 PE | 见「上海、深圳、创业板 PE 采集」。三项记为静态市盈率；按交易所渠道、取值字段和目标交易日核验。上海查询需要 `Referer: https://www.sse.com.cn/`。`TRADE_DATE` 返回 `YYYYMMDD` 时与目标交易日按同一天比较。创业板必须请求 `TABKEY=tab4` | 取不到，或返回日期与目标交易日不一致 → 该字段留空，列入未完成。不自行换源；禁止用同花顺、指数 PE、上交所说明页代替 |
+| 上海 / 深圳 / 创业板 PE | 见「上海、深圳、创业板 PE 采集」。三项记为静态市盈率。上海：在 `result` 数组里找 `PRODUCT_CODE` 为 `17` 的那一行，取 `AVG_PE_RATE`；查询需要 `Referer: https://www.sse.com.cn/`；`TRADE_DATE` 返回 `YYYYMMDD` 时与目标交易日按同一天比较。深圳：取 `metadata.tabkey` 等于 `tab1` 的那一项，日期在 `metadata.subname`，在 `data` 里找 `zbmc` 等于「股票平均市盈率」的行，取 `brsz`。创业板：单独请求 `TABKEY=tab4`，取 `metadata.tabkey` 等于 `tab4` 的那一项，日期在 `metadata.subname`，在 `data` 里找 `indicator` 去掉首尾空格后等于「平均市盈率(倍)」的行，取 `today` | 取不到，或返回日期与目标交易日不一致 → 该字段留空，列入未完成。不自行换源；禁止用同花顺、指数 PE、上交所说明页代替 |
 | 全市场 PE | 日期一致 | 无法确认则不写 |
 | 两融 | 见「融资余额采集」 | 不自行换源 |
 
