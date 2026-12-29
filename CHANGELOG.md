@@ -10,7 +10,8 @@
 
 ### daily-market-review
 
-- [#44](https://github.com/shenjee/asharekit/issues/44)：`pe_sh` 记录上交所每日概况返回的 `result` 数组里 `PRODUCT_CODE` 为 `17` 的那一行的 `AVG_PE_RATE`；查询需要 `Referer: https://www.sse.com.cn/`。`TRADE_DATE` 返回 `YYYYMMDD` 时与目标交易日按同一天比较。上交所说明页只作定义说明，不是取数页。
+- [#44](https://github.com/shenjee/asharekit/issues/44)：`pe_sh` 记录上交所每日概况返回的 `result` 数组里 `PRODUCT_CODE` 为 `17` 的那一行的 `AVG_PE_RATE`。请求必须带 `Referer: https://www.sse.com.cn/`；不带这个头时，连接会被直接断开，没有返回内容。`TRADE_DATE` 是 `YYYYMMDD`，把目标交易日去掉横线后再比较。上交所说明页只作定义说明，不是取数页。
+- 三项取到的数值可能带千分位逗号。去掉逗号和首尾空格后再按数字记录。
 - `pe_sz`：深交所盘后统计返回 JSON 数组，取 `metadata.tabkey` 等于 `tab1` 的那一项；日期在 `metadata.subname`；在 `data` 里找 `zbmc` 等于「股票平均市盈率」的行，取 `brsz`。
 - `pe_cy`：单独请求 `TABKEY=tab4`，取 `metadata.tabkey` 等于 `tab4` 的那一项；日期在 `metadata.subname`；在 `data` 里找 `indicator` 去掉首尾空格后等于「平均市盈率(倍)」的行，取 `today`。只请求 `tab1` 时创业板这一栏是空的。
 - 这三项记为静态市盈率，直接记录交易所当日公布值，不由系统按个股计算，保留两位小数。某一市场取不到，或返回日期与目标交易日不一致，该字段留空并列入未完成。禁止用同花顺、指数 PE、上交所说明页代替。不再用指数代码 `000001`、`399001`、`399006` 取同花顺市盈率。
