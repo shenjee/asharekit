@@ -4,6 +4,26 @@
 
 版本约定：只公布套件 semver（见根目录 `VERSION`）。skill 没有独立版本号；任一 skill 出现破坏性变更，只抬升本套件版本。
 
+## 0.9.0
+
+上海、深圳、创业板 PE 改为记录交易所公布的静态市盈率（[#44](https://github.com/shenjee/asharekit/issues/44)）。纯口径文档变更：不新增字段，不改存储单位，不改 `save-review` 的 patch 语义，不改已回填台账。全市场 PE 的取数来源未改。无云端迁移。
+
+### daily-market-review
+
+- [#44](https://github.com/shenjee/asharekit/issues/44)：`pe_sh` 记录上交所每日概况返回的 `result` 数组里 `PRODUCT_CODE` 为 `17` 的那一行的 `AVG_PE_RATE`。请求必须带 `Referer: https://www.sse.com.cn/`；不带这个头时，连接会被直接断开，没有返回内容。`TRADE_DATE` 是 `YYYYMMDD`，把目标交易日去掉横线后再比较。上交所说明页只作定义说明，不是取数页。
+- 三项取到的数值可能带千分位逗号。去掉逗号和首尾空格后再按数字记录，保留两位小数。
+- `pe_sz`：深交所盘后统计返回 JSON 数组，取 `metadata.tabkey` 等于 `tab1` 的那一项；日期在 `metadata.subname`；在 `data` 里找 `zbmc` 等于「股票平均市盈率」的行，取 `brsz`。
+- `pe_cy`：单独请求 `TABKEY=tab4`，取 `metadata.tabkey` 等于 `tab4` 的那一项；日期在 `metadata.subname`；在 `data` 里找 `indicator` 去掉首尾空格后等于「平均市盈率(倍)」的行，取 `today`。只请求 `tab1` 时创业板这一栏是空的。
+- 这三项记为静态市盈率，直接记录交易所当日公布值，不由系统按个股计算，保留两位小数。某一市场取不到，或返回日期与目标交易日不一致，该字段留空并列入未完成。禁止用同花顺、指数 PE、上交所说明页代替。不再用指数代码 `000001`、`399001`、`399006` 取同花顺市盈率。
+- 「PE 仍以证券软件展示为准」不再适用于上海、深圳、创业板 PE；成交额、市值仍按原口径。
+- 核对样例 2026-12-28：上海 `15.71`、深圳 `23.71`、创业板 `32.39`。
+- 全市场 PE（`pe_all`）仍按现行写法，本次不改取数来源。
+- 字段名、单位和 `save-review` patch 语义不变。台账 2026-08-13 至 2026-12-24 已写入的静态市盈率不回填、不改写。
+
+### streak-picker
+
+- 无变更
+
 ## 0.8.0
 
 台账新增可空原子字段「中午成交额合计」（[#41](https://github.com/shenjee/asharekit/issues/41)），并纳入中位数涨跌幅改为沪深个股自算（[#40](https://github.com/shenjee/asharekit/issues/40)）。同步键集变严：须先部署云端迁移 `0008`，再让新客户端读云端或向云端同步。`schema_version` 仍为 1。不回填历史台账和飞书，不改飞书表结构。
