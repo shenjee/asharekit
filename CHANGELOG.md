@@ -4,6 +4,21 @@
 
 版本约定：只公布套件 semver（见根目录 `VERSION`）。skill 没有独立版本号；任一 skill 出现破坏性变更，只抬升本套件版本。
 
+## 0.9.1
+
+交易日历覆盖扩展到 2027 年。A 股休市日按沪深北交易所 2027 年休市安排写入；港股休市与半日市按港交所 2027 年假期表写入。无云端迁移。
+
+### daily-market-review
+
+- `assets/trading_calendar.json` 增加 2027 年 A 股工作日休市日；沪、深、北交所仍共用这一份日历
+- 新增 `assets/hk_trading_calendar.json`，覆盖 2025–2027 年港股休市日与半日市；半日市仍判定为交易日
+- `TradingCalendar` 在 `market=hk` 时读取港股日历；默认及 `sh` / `sz` / `bj` 仍走 A 股日历。复盘写入校验不改，仍只使用 A 股交易日
+- 缺少年份继续抛出明确错误，不把未知年份当成休市
+
+### streak-picker
+
+- 无选股公式变更。交易日判断继续读取复盘 skill 的 A 股日历，现已包含 2027 年
+
 ## 0.9.0
 
 上海、深圳、创业板 PE 改为记录交易所公布的静态市盈率（[#44](https://github.com/shenjee/asharekit/issues/44)）。纯口径文档变更：不新增字段，不改存储单位，不改 `save-review` 的 patch 语义，不改已回填台账。全市场 PE 的取数来源未改。无云端迁移。

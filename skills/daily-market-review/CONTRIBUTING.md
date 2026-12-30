@@ -107,7 +107,7 @@ streak-picker/
 
 1. 确认根目录 `VERSION` 与根 `CHANGELOG.md` 已更新，且与拟发布的 tag / zip 名一致。
 2. 运行两个 skill 的全部单元测试。
-3. 确认或更新 `assets/trading_calendar.json` 的覆盖范围。
+3. 确认或更新 `assets/trading_calendar.json` 与 `assets/hk_trading_calendar.json` 的覆盖范围。
 4. 确认运行时说明文件不含开发文档目录字面量（由 `tests/test_runtime_docs.py` 覆盖；也可手动扫描 `SKILL.md`、`README.md` 和 `references/`）。
 5. 按上述目录结构生成 `asharekit-vX.Y.Z.zip`，含全部 skill 目录。
 6. 创建 GitHub Release，上传套件版本包（不要依赖 GitHub 自动生成的 Source code 压缩包）。

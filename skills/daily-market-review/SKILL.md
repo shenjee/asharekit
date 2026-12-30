@@ -77,7 +77,7 @@ CLI 输出统一为：
 
 ## 日期规则
 
-用 `assets/trading_calendar.json` 判断交易日（周末以及文件中的闭市日期都不是交易日）。读取该日历不是加载说明文档。日度复盘以 Asia/Shanghai 当天 15:00 为收盘边界。北交所与沪深使用同一交易日。
+用 `assets/trading_calendar.json` 判断 A 股交易日（周末以及文件中的闭市日期都不是交易日）。读取该日历不是加载说明文档。日度复盘以 Asia/Shanghai 当天 15:00 为收盘边界。北交所与沪深使用同一交易日。港股休市与半日市见 `assets/hk_trading_calendar.json`；半日市仍是交易日。本 skill 的写入校验只使用 A 股日历。
 
 未指定日期：查看和写入都使用最近一个已收盘交易日；仅单独补齐融资余额且未指定日期时，以当前表里最新交易日期保存，见 `references/Skill行为说明.md`。
 
